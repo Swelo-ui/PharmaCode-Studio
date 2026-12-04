@@ -1838,6 +1838,26 @@
     });
   });
 
+  let localBackendPromise = null;
+  function detectLocalBackend() {
+    if (localBackendPromise) return localBackendPromise;
+    const isLocalHost = /^(localhost|127\.0\.0\.1|\[::1\])$/i.test(window.location.hostname);
+    if (!isLocalHost) {
+      localBackendPromise = Promise.resolve({ ok: false, ffmpegAvailable: false });
+      return localBackendPromise;
+    }
+    localBackendPromise = fetch("/api/recordings", { cache: "no-store" })
+      .then(async (res) => {
+        if (res.ok && res.headers.get("content-type")?.includes("application/json")) {
+          const data = await res.json();
+          if (data?.ok) return { ok: true, ffmpegAvailable: Boolean(data.ffmpegAvailable), recordings: data.recordings || [] };
+        }
+        return { ok: false, ffmpegAvailable: false };
+      })
+      .catch(() => ({ ok: false, ffmpegAvailable: false }));
+    return localBackendPromise;
+  }
+
   let activeRecBlobUrls = [];
   async function refreshRecordings() {
     recordingsList.innerHTML = "<div style='color:#6B7FA3;font-size:13px'>Loading saved recordings...</div>";
@@ -1849,21 +1869,25 @@
       let ffmpegAvailable = false;
       let items = [];
 
-      try {
-        const res = await fetch("/api/recordings");
-        if (res.ok && res.headers.get("content-type")?.includes("application/json")) {
-          const data = await res.json();
-          if (data?.ok) {
-            backendMode = true;
-            ffmpegAvailable = Boolean(data.ffmpegAvailable);
-            items = data.recordings || [];
+      const localCheck = await detectLocalBackend();
+      if (localCheck.ok) {
+        try {
+          const res = await fetch("/api/recordings", { cache: "no-store" });
+          if (res.ok && res.headers.get("content-type")?.includes("application/json")) {
+            const data = await res.json();
+            if (data?.ok) {
+              backendMode = true;
+              ffmpegAvailable = Boolean(data.ffmpegAvailable);
+              items = data.recordings || [];
+            }
           }
-        }
-      } catch (_) {}
+        } catch (_) {}
+      }
 
       if (!backendMode) {
         const idbRecs = await StudioIDB.getAll("recordings").catch(() => []);
         items = idbRecs
+          .filter((r) => r && r.blob instanceof Blob && r.blob.size > 0)
           .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))
           .map((r) => {
             const url = URL.createObjectURL(r.blob);
@@ -1871,9 +1895,9 @@
             return {
               name: r.name,
               url,
-              sizeMb: r.sizeMb,
+              sizeMb: r.sizeMb || +(r.blob.size / (1024 * 1024)).toFixed(2),
               ext: r.ext || (r.name.endsWith(".mp4") ? "MP4" : "WEBM"),
-              createdAt: r.createdAt,
+              createdAt: r.createdAt || Math.floor(Date.now() / 1000),
               isIdb: true,
             };
           });
@@ -2021,6 +2045,9 @@
     if (wantsPhone && phoneHasAudio) {
       const ps = PharmaWebcamStudio.getPhoneAudioStream();
       if (ps) return { stream: ps, source: "phone" };
+    }
+    if (state.recMicDevice === "phone" && !phoneHasAudio) {
+      showToast("Phone mic not connected — using system mic");
     }
     const audioOpts = {
       echoCancellation: state.recDeEcho,
@@ -2453,12 +2480,45 @@
     stageCanvas.width = targetW;
     stageCanvas.height = targetH;
     const ctx = stageCanvas.getContext("2d");
-    const workspaceEl = document.querySelector(".workspace");
     const sketchPaneEl = document.getElementById("sketchPane");
     let stopped = false;
     let rafHandle = 0;
     let lastDraw = 0;
     const frameInterval = 1000 / Math.max(15, targetFps || 30);
+
+    // Cached offscreen grid for Tutor Sketch Pad so 30/60fps recording stays ultra-fast
+    const gridCacheCanvas = document.createElement("canvas");
+    let gridCacheKey = "";
+    function getSketchGridCanvas(gw, gh, mode, scale) {
+      const wInt = Math.max(1, Math.round(gw));
+      const hInt = Math.max(1, Math.round(gh));
+      const key = `${wInt}x${hInt}_${mode}_${scale.toFixed(2)}`;
+      if (gridCacheKey === key) return gridCacheCanvas;
+      gridCacheKey = key;
+      gridCacheCanvas.width = wInt;
+      gridCacheCanvas.height = hInt;
+      const gc = gridCacheCanvas.getContext("2d");
+      gc.fillStyle = "#FCFDFE";
+      gc.fillRect(0, 0, wInt, hInt);
+      if (mode === "ruled") {
+        gc.strokeStyle = "#DCE6FA";
+        gc.lineWidth = Math.max(1, scale);
+        const step = 28 * scale;
+        for (let ry = step; ry < hInt; ry += step) {
+          gc.beginPath(); gc.moveTo(0, ry); gc.lineTo(wInt, ry); gc.stroke();
+        }
+      } else if (mode === "dots") {
+        gc.fillStyle = "#CBD5E1";
+        const step = 20 * scale;
+        const dotSz = Math.max(1.5, 1.6 * scale);
+        for (let dx = step / 2; dx < wInt; dx += step) {
+          for (let dy = step / 2; dy < hInt; dy += step) {
+            gc.fillRect(dx, dy, dotSz, dotSz);
+          }
+        }
+      }
+      return gridCacheCanvas;
+    }
 
     function drawRoundRectPath(c, x, y, w, h, r) {
       const rr = Math.min(r, w / 2, h / 2);
@@ -2523,10 +2583,10 @@
 
         ctx.save();
         ctx.fillStyle = "#FFFFFF";
-        ctx.shadowColor = "rgba(26, 43, 107, 0.14)";
-        ctx.shadowBlur = 16 * scale;
         ctx.fillRect(cx, cy, cw, ch);
-        ctx.shadowBlur = 0;
+        ctx.strokeStyle = "rgba(26, 43, 107, 0.12)";
+        ctx.lineWidth = Math.max(1, scale);
+        ctx.strokeRect(cx, cy, cw, ch);
 
         const pdfL = card.querySelector("canvas.pdf-render");
         const hlL = card.querySelector("canvas.hl-layer");
@@ -2575,30 +2635,16 @@
         ctx.font = `800 ${Math.round(15 * scale)}px Nunito, sans-serif`;
         ctx.fillText("Tutor Sketch Pad", sx + 16 * scale, sy + 26 * scale);
 
-        // Grid background matching Dots / Ruled / Plain
+        // Grid background matching Dots / Ruled / Plain (cached offscreen)
         ctx.save();
         ctx.beginPath();
         ctx.rect(wx, wy, ww, wh);
         ctx.clip();
-        ctx.fillStyle = "#FCFDFE";
-        ctx.fillRect(wx, wy, ww, wh);
-
-        if (sketchWrap.classList.contains("board-ruled")) {
-          ctx.strokeStyle = "#DCE6FA";
-          ctx.lineWidth = Math.max(1, scale);
-          const step = 28 * scale;
-          for (let ry = wy + step; ry < wy + wh; ry += step) {
-            ctx.beginPath(); ctx.moveTo(wx, ry); ctx.lineTo(wx + ww, ry); ctx.stroke();
-          }
-        } else if (!sketchWrap.classList.contains("board-plain")) {
-          ctx.fillStyle = "#CBD5E1";
-          const step = 20 * scale;
-          for (let dx = wx + step / 2; dx < wx + ww; dx += step) {
-            for (let dy = wy + step / 2; dy < wy + wh; dy += step) {
-              ctx.fillRect(dx, dy, Math.max(1.5, 1.6 * scale), Math.max(1.5, 1.6 * scale));
-            }
-          }
-        }
+        const bMode = sketchWrap.classList.contains("board-ruled")
+          ? "ruled"
+          : (sketchWrap.classList.contains("board-plain") ? "plain" : "dots");
+        const gCanvas = getSketchGridCanvas(ww, wh, bMode, scale);
+        ctx.drawImage(gCanvas, wx, wy, ww, wh);
 
         if (sketchHl && sketchHl.width > 1) {
           ctx.save();
@@ -2731,24 +2777,55 @@
     }
   });
 
-  function pickOptimalRecorderMime() {
-    const candidates = [
-      "video/mp4;codecs=avc1.42E01E,mp4a.40.2",
-      "video/mp4;codecs=avc1.4D401F,mp4a.40.2",
-      "video/webm;codecs=h264,opus",
-      "video/webm;codecs=vp8,opus",
-      "video/webm;codecs=vp9,opus",
-      "video/webm",
-    ];
+  function pickOptimalRecorderMime(hasAudio) {
+    const candidates = hasAudio
+      ? [
+          "video/mp4;codecs=avc1.42E01E,mp4a.40.2",
+          "video/mp4;codecs=avc1.4D401F,mp4a.40.2",
+          "video/webm;codecs=h264,opus",
+          "video/webm;codecs=vp8,opus",
+          "video/webm;codecs=vp9,opus",
+          "video/webm",
+        ]
+      : [
+          "video/mp4;codecs=avc1.42E01E",
+          "video/mp4;codecs=avc1.4D401F",
+          "video/webm;codecs=h264",
+          "video/webm;codecs=vp8",
+          "video/webm;codecs=vp9",
+          "video/webm",
+        ];
     for (const m of candidates) {
       if (MediaRecorder.isTypeSupported(m)) return m;
     }
     return "";
   }
 
+  function downloadBlobFallback(blob, fileName) {
+    try {
+      const u = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = u;
+      a.download = fileName;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(u), 15000);
+    } catch (_) {}
+  }
+
   btnRecord.addEventListener("click", async () => {
     if (state.recorder && (state.recorder.state === "recording" || state.recorder.state === "paused")) {
-      state.recorder.stop();
+      try {
+        btnRecord.disabled = true;
+        btnRecord.querySelector("span").textContent = "Stopping...";
+        if (state.recorder.state === "recording") {
+          try { state.recorder.requestData(); } catch (_) {}
+        }
+        state.recorder.stop();
+      } catch (_) {
+        btnRecord.disabled = false;
+      }
       return;
     }
     let stageCapture = null;
@@ -2786,6 +2863,7 @@
           const micStream = got.stream;
           state.recStreams.push(micStream);
           const ac = new AudioContext({ sampleRate: 48000 });
+          if (ac.state === "suspended") await ac.resume().catch(() => {});
           state.recAudioCtx = ac;
           const dest = ac.createMediaStreamDestination();
           const micSrc = ac.createMediaStreamSource(micStream);
@@ -2796,20 +2874,53 @@
             ac.createMediaStreamSource(dispStream).connect(dest);
           }
           combined = new MediaStream([...dispStream.getVideoTracks(), ...dest.stream.getAudioTracks()]);
-        } catch (_) {}
+        } catch (micErr) {
+          console.warn("Mic capture skipped:", micErr);
+        }
       }
 
       await runCountdown();
       // Let browser finish painting clean UI (no countdown flash in frame 1)
       await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 60))));
 
-      const mime = pickOptimalRecorderMime();
+      const hasAudio = combined.getAudioTracks().length > 0;
+      const mime = pickOptimalRecorderMime(hasAudio);
       const isMp4Native = mime.startsWith("video/mp4");
       const bps = state.recRes === "720p" ? 4500000 : (state.recFps >= 60 ? 10000000 : 6500000);
-      const recOpts = mime ? { mimeType: mime, videoBitsPerSecond: bps, audioBitsPerSecond: 128000 } : { videoBitsPerSecond: bps };
-      const rec = new MediaRecorder(combined, recOpts);
+      const recOpts = mime
+        ? (hasAudio ? { mimeType: mime, videoBitsPerSecond: bps, audioBitsPerSecond: 128000 } : { mimeType: mime, videoBitsPerSecond: bps })
+        : { videoBitsPerSecond: bps };
+
+      let rec;
+      let actualMime = mime;
+      try {
+        rec = new MediaRecorder(combined, recOpts);
+      } catch (_) {
+        actualMime = "";
+        rec = new MediaRecorder(combined);
+      }
+      const isActualMp4 = (rec.mimeType || actualMime || "").startsWith("video/mp4");
+
       state.recChunks = [];
-      rec.ondataavailable = (ev) => { if (ev.data && ev.data.size > 0) state.recChunks.push(ev.data); };
+      rec.ondataavailable = (ev) => {
+        if (ev.data && ev.data.size > 0) state.recChunks.push(ev.data);
+      };
+
+      rec.onerror = (ev) => {
+        console.error("MediaRecorder error:", ev);
+        clearInterval(state.recTimerId);
+        state.recorder = null;
+        if (stageCapture) stageCapture.stop();
+        state.recStreams.forEach((s) => s.getTracks().forEach((t) => t.stop()));
+        try { state.recRnnoiseNode?.destroy(); state.recAudioCtx?.close(); } catch (_) {}
+        state.recRnnoiseNode = null;
+        state.recAudioCtx = null;
+        btnRecord.disabled = false;
+        btnRecord.classList.remove("rec-on");
+        btnRecord.querySelector("span").textContent = "Record HD";
+        btnPauseRec.style.display = "none";
+        showToast("Recording error — try 30fps or WebM");
+      };
 
       rec.onstop = async () => {
         clearInterval(state.recTimerId);
@@ -2820,56 +2931,67 @@
         state.recRnnoiseNode = null;
         state.recAudioCtx = null;
         btnRecord.disabled = true;
-        btnRecord.querySelector("span").textContent = state.recAutoMp4 ? "Optimizing..." : "Saving...";
         btnRecord.classList.remove("rec-on");
         btnPauseRec.style.display = "none";
 
-        const blobType = isMp4Native ? "video/mp4" : "video/webm";
-        const ext = isMp4Native ? "mp4" : "webm";
-        const blob = new Blob(state.recChunks, { type: blobType });
-        state.recChunks = [];
-
-        if (!blob || blob.size < 1024) {
-          btnRecord.disabled = false;
-          btnRecord.querySelector("span").textContent = "Record HD";
-          showToast("Recording too short — discarded");
-          return;
-        }
-
-        const titleBase = (document.getElementById("lectureTitle").value || "PharmaCode_Lecture").replace(/[^a-zA-Z0-9_-]/g, "_");
-        const fileName = `${titleBase}_${Date.now()}.${ext}`;
-
-        let savedToServer = false;
         try {
-          const res = await fetch(
-            `/api/save-recording?name=${encodeURIComponent(fileName)}&mp4=${state.recAutoMp4 ? "1" : "0"}&anc=${state.recNoiseCancel ? "1" : "0"}&deecho=${state.recDeEcho ? "1" : "0"}&fps=${state.recFps}`,
-            { method: "POST", body: blob }
-          );
-          if (res.ok && res.headers.get("content-type")?.includes("application/json")) {
-            const saved = await res.json();
-            if (saved?.ok) {
-              savedToServer = true;
-              showToast(`Saved ${saved.name} to Recordings Vault!`);
+          const blobType = isActualMp4 ? "video/mp4" : "video/webm";
+          const ext = isActualMp4 ? "mp4" : "webm";
+          const blob = new Blob(state.recChunks, { type: blobType });
+          state.recChunks = [];
+
+          if (!blob || blob.size < 256) {
+            showToast("Recording too short — discarded");
+            return;
+          }
+
+          const titleBase = (document.getElementById("lectureTitle").value || "PharmaCode_Lecture").replace(/[^a-zA-Z0-9_-]/g, "_");
+          const fileName = `${titleBase}_${Date.now()}.${ext}`;
+
+          let savedToServer = false;
+          const localCheck = await detectLocalBackend();
+          if (localCheck.ok) {
+            btnRecord.querySelector("span").textContent = state.recAutoMp4 ? "Optimizing..." : "Saving...";
+            try {
+              const res = await fetch(
+                `/api/save-recording?name=${encodeURIComponent(fileName)}&mp4=${state.recAutoMp4 ? "1" : "0"}&anc=${state.recNoiseCancel ? "1" : "0"}&deecho=${state.recDeEcho ? "1" : "0"}&fps=${state.recFps}`,
+                { method: "POST", body: blob }
+              );
+              if (res.ok && res.headers.get("content-type")?.includes("application/json")) {
+                const saved = await res.json();
+                if (saved?.ok) {
+                  savedToServer = true;
+                  showToast(`Saved ${saved.name} to Recordings Vault!`);
+                }
+              }
+            } catch (_) {}
+          }
+
+          if (!savedToServer) {
+            btnRecord.querySelector("span").textContent = "Saving...";
+            try {
+              await StudioIDB.put("recordings", {
+                name: fileName,
+                blob,
+                ext: ext.toUpperCase(),
+                sizeMb: +(blob.size / (1024 * 1024)).toFixed(2),
+                createdAt: Math.floor(Date.now() / 1000),
+              });
+              showToast(`Saved ${fileName} to Browser Vault!`);
+            } catch (idbErr) {
+              console.error("IndexedDB save failed:", idbErr);
+              downloadBlobFallback(blob, fileName);
+              showToast("Browser Vault full — downloaded directly to PC!");
             }
           }
-        } catch (_) {}
 
-        if (!savedToServer) {
-          await StudioIDB.put("recordings", {
-            name: fileName,
-            blob,
-            ext: ext.toUpperCase(),
-            sizeMb: +(blob.size / (1024 * 1024)).toFixed(2),
-            createdAt: Math.floor(Date.now() / 1000),
-          }).catch(() => {});
-          showToast(`Saved ${fileName} to Browser Vault!`);
+          settingsModal.classList.add("open");
+          openSettingsTab("tabRecordings");
+          await refreshRecordings();
+        } finally {
+          btnRecord.disabled = false;
+          btnRecord.querySelector("span").textContent = "Record HD";
         }
-
-        settingsModal.classList.add("open");
-        openSettingsTab("tabRecordings");
-        refreshRecordings();
-        btnRecord.disabled = false;
-        btnRecord.querySelector("span").textContent = "Record HD";
       };
 
       dispStream.getVideoTracks()[0].addEventListener("ended", () => {
@@ -2889,11 +3011,16 @@
           btnRecord.querySelector("span").textContent = `Stop ${fmtTime(state.recSeconds)}`;
         }
       }, 1000);
-      showToast(`Recording ${state.recRes} · ${state.recFps}fps (Detail Mode)`);
+      showToast(`Recording ${state.recRes} · ${state.recFps}fps (Studio Mode)`);
     } catch (_) {
       countdownEl.classList.remove("open");
       if (stageCapture) stageCapture.stop();
       state.recStreams.forEach((s) => s.getTracks().forEach((t) => t.stop()));
+      state.recorder = null;
+      btnRecord.disabled = false;
+      btnRecord.classList.remove("rec-on");
+      btnRecord.querySelector("span").textContent = "Record HD";
+      btnPauseRec.style.display = "none";
       showToast("Recording cancelled");
     }
   });

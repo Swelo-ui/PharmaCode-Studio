@@ -468,6 +468,8 @@
     if (activeStream && activeStream !== stream) {
       activeStream.getTracks().forEach((t) => { try { t.stop(); } catch (_) {} });
     }
+    lastSegMask = null;
+    segBusy = false;
     activeStream = stream;
     activeSourceType = sourceType;
     if (!sourceVideo) return;
@@ -501,6 +503,8 @@
   function stopCamera() {
     stopRenderLoop();
     disconnectPhonePeer(false);
+    lastSegMask = null;
+    segBusy = false;
     if (activeStream) {
       activeStream.getTracks().forEach((t) => { try { t.stop(); } catch (_) {} });
       activeStream = null;

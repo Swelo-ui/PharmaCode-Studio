@@ -21,6 +21,12 @@
       ]
     },
     {
+      "source": "/(index.html|phonecam.html|app.js|webcam_studio.js|smart_ink.js)",
+      "headers": [
+        { "key": "Cache-Control", "value": "no-cache, max-age=0" }
+      ]
+    },
+    {
       "source": "/vendor/rnnoise/(.*)\\.wasm",
       "headers": [
         { "key": "Content-Type", "value": "application/wasm" }
