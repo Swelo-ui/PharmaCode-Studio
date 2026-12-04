@@ -2474,6 +2474,9 @@
   });
   webcamPip.addEventListener("pointerup", () => { dragCam = false; });
 
+  const studioLogoImg = new Image();
+  studioLogoImg.src = "logo.png?v=6";
+
   // ── ZERO-BANNER STUDIO STAGE COMPOSITOR (NO CHROME STOP-SHARING BAR) ──
   function createStudioStageCaptureStream(targetW, targetH, targetFps) {
     const stageCanvas = document.createElement("canvas");
@@ -2498,22 +2501,24 @@
       gridCacheCanvas.width = wInt;
       gridCacheCanvas.height = hInt;
       const gc = gridCacheCanvas.getContext("2d");
-      gc.fillStyle = "#FCFDFE";
+      gc.fillStyle = "#F9FBFF";
       gc.fillRect(0, 0, wInt, hInt);
       if (mode === "ruled") {
-        gc.strokeStyle = "#DCE6FA";
-        gc.lineWidth = Math.max(1, scale);
+        gc.strokeStyle = "#C7D7F4";
+        gc.lineWidth = Math.max(1, 1.2 * scale);
         const step = 28 * scale;
         for (let ry = step; ry < hInt; ry += step) {
           gc.beginPath(); gc.moveTo(0, ry); gc.lineTo(wInt, ry); gc.stroke();
         }
       } else if (mode === "dots") {
-        gc.fillStyle = "#CBD5E1";
+        gc.fillStyle = "#94A3B8";
         const step = 20 * scale;
-        const dotSz = Math.max(1.5, 1.6 * scale);
+        const rDot = Math.max(1.3, 1.45 * scale);
         for (let dx = step / 2; dx < wInt; dx += step) {
           for (let dy = step / 2; dy < hInt; dy += step) {
-            gc.fillRect(dx, dy, dotSz, dotSz);
+            gc.beginPath();
+            gc.arc(dx, dy, rDot, 0, Math.PI * 2);
+            gc.fill();
           }
         }
       }
@@ -2541,7 +2546,13 @@
       const sketchOpen = sketchPaneEl && !sketchPaneEl.classList.contains("hidden");
       const sketchRect = sketchOpen ? sketchPaneEl.getBoundingClientRect() : null;
 
-      // Stage covers [pdfPane + optional sketchPane] cleanly inside 1920x1080 or 1280x720
+      // Slim branded PharmaCode Studio header bar (balances brightness, zero Chrome bar)
+      const hdrH = Math.round(targetH * 0.048);
+      const pad = Math.round(targetH * 0.012);
+      const contentTop = hdrH + pad;
+      const contentW = targetW - pad * 2;
+      const contentH = targetH - contentTop - pad;
+
       const stageLeft = pdfRect.left;
       const stageTop = Math.min(pdfRect.top, sketchRect ? sketchRect.top : pdfRect.top);
       const stageRight = sketchRect ? Math.max(pdfRect.right, sketchRect.right) : pdfRect.right;
@@ -2549,16 +2560,50 @@
       const stageW = Math.max(1, stageRight - stageLeft);
       const stageH = Math.max(1, stageBottom - stageTop);
 
-      const scale = Math.min(targetW / stageW, targetH / stageH);
-      const offX = (targetW - stageW * scale) / 2;
-      const offY = (targetH - stageH * scale) / 2;
+      const scale = Math.min(contentW / stageW, contentH / stageH);
+      const offX = pad + (contentW - stageW * scale) / 2;
+      const offY = contentTop + (contentH - stageH * scale) / 2;
 
       const mapX = (clientX) => offX + (clientX - stageLeft) * scale;
       const mapY = (clientY) => offY + (clientY - stageTop) * scale;
 
       ctx.save();
-      ctx.fillStyle = "#EEF2FF";
+      // Balanced cool slate desk backdrop (prevents blinding all-white glare)
+      ctx.fillStyle = "#D4DFF0";
       ctx.fillRect(0, 0, targetW, targetH);
+
+      // 0. Branded PharmaCode Navy Top Bar
+      const hdrGrad = ctx.createLinearGradient(0, 0, targetW, 0);
+      hdrGrad.addColorStop(0, "#0F1A47");
+      hdrGrad.addColorStop(0.55, "#1A2B6B");
+      hdrGrad.addColorStop(1, "#253D93");
+      ctx.fillStyle = hdrGrad;
+      ctx.fillRect(0, 0, targetW, hdrH);
+
+      const logoSz = Math.round(hdrH * 0.68);
+      const logoY = Math.round((hdrH - logoSz) / 2);
+      if (studioLogoImg.complete && studioLogoImg.naturalWidth > 0) {
+        ctx.save();
+        drawRoundRectPath(ctx, pad + 6, logoY, logoSz, logoSz, 8);
+        ctx.clip();
+        ctx.drawImage(studioLogoImg, pad + 6, logoY, logoSz, logoSz);
+        ctx.restore();
+      }
+      const txtX = pad + 14 + logoSz;
+      ctx.fillStyle = "#FFFFFF";
+      ctx.font = `800 ${Math.round(hdrH * 0.36)}px Nunito, sans-serif`;
+      ctx.fillText("PharmaCode Studio", txtX, hdrH * 0.56);
+      ctx.fillStyle = "#93C5FD";
+      ctx.font = `700 ${Math.round(hdrH * 0.22)}px Inter, sans-serif`;
+      ctx.fillText("CODE • CURE • CARE", txtX, hdrH * 0.84);
+
+      const lecTitle = (document.getElementById("lectureTitle")?.value || "").replace(/_/g, " ");
+      const pgTxt = `Page ${state.currentPage} / ${state.numPages || 1}`;
+      ctx.textAlign = "right";
+      ctx.fillStyle = "#E2E8F0";
+      ctx.font = `700 ${Math.round(hdrH * 0.30)}px Inter, sans-serif`;
+      ctx.fillText(`${lecTitle ? lecTitle + "  ·  " : ""}${pgTxt}`, targetW - pad - 10, hdrH * 0.62);
+      ctx.textAlign = "left";
 
       // 1. PDF Viewport Panel
       const px = mapX(pdfRect.left);
@@ -2567,8 +2612,8 @@
       const ph = pdfRect.height * scale;
 
       ctx.save();
-      drawRoundRectPath(ctx, px, py, pw, ph, 18 * scale);
-      ctx.fillStyle = "#E8EEF8";
+      drawRoundRectPath(ctx, px, py, pw, ph, 16 * scale);
+      ctx.fillStyle = "#CBD5E1";
       ctx.fill();
       ctx.clip();
 
@@ -2584,8 +2629,8 @@
         ctx.save();
         ctx.fillStyle = "#FFFFFF";
         ctx.fillRect(cx, cy, cw, ch);
-        ctx.strokeStyle = "rgba(26, 43, 107, 0.12)";
-        ctx.lineWidth = Math.max(1, scale);
+        ctx.strokeStyle = "#94A3B8";
+        ctx.lineWidth = Math.max(1, 1.2 * scale);
         ctx.strokeRect(cx, cy, cw, ch);
 
         const pdfL = card.querySelector("canvas.pdf-render");
@@ -2606,7 +2651,7 @@
       }
       ctx.restore();
 
-      // 2. Tutor Sketch Pad Panel (if visible)
+      // 2. Tutor Sketch Pad Panel (full branded header + stamp bar + crisp grid + ink)
       if (sketchOpen && sketchRect && sketchRect.width > 10) {
         const sx = mapX(sketchRect.left);
         const sy = mapY(sketchRect.top);
@@ -2614,10 +2659,10 @@
         const sh = sketchRect.height * scale;
 
         ctx.save();
-        drawRoundRectPath(ctx, sx, sy, sw, sh, 18 * scale);
+        drawRoundRectPath(ctx, sx, sy, sw, sh, 16 * scale);
         ctx.fillStyle = "#FFFFFF";
         ctx.fill();
-        ctx.strokeStyle = "#CBD5E1";
+        ctx.strokeStyle = "#94A3B8";
         ctx.lineWidth = Math.max(1, 1.5 * scale);
         ctx.stroke();
         ctx.clip();
@@ -2627,13 +2672,79 @@
         const wy = mapY(wrapR.top);
         const ww = wrapR.width * scale;
         const wh = wrapR.height * scale;
+        const topTotalH = Math.max(40 * scale, wy - sy);
+        const topHeadH = topTotalH * 0.62;
+        const stampsH = topTotalH - topHeadH;
 
-        // Sketch header strip
-        ctx.fillStyle = "#EEF2FF";
-        ctx.fillRect(sx, sy, sw, Math.max(0, wy - sy));
+        // Sketch header gradient
+        const sg = ctx.createLinearGradient(sx, sy, sx + sw, sy + topHeadH);
+        sg.addColorStop(0, "#E0E7FF");
+        sg.addColorStop(1, "#FFFFFF");
+        ctx.fillStyle = sg;
+        ctx.fillRect(sx, sy, sw, topHeadH);
+
+        // Brand logo + title + subtitle
+        const sLogoSz = Math.min(34 * scale, topHeadH * 0.68);
+        const sLogoX = sx + 12 * scale;
+        const sLogoY = sy + (topHeadH - sLogoSz) / 2;
+        if (studioLogoImg.complete && studioLogoImg.naturalWidth > 0) {
+          ctx.save();
+          drawRoundRectPath(ctx, sLogoX, sLogoY, sLogoSz, sLogoSz, 8 * scale);
+          ctx.clip();
+          ctx.drawImage(studioLogoImg, sLogoX, sLogoY, sLogoSz, sLogoSz);
+          ctx.restore();
+        }
         ctx.fillStyle = "#1A2B6B";
-        ctx.font = `800 ${Math.round(15 * scale)}px Nunito, sans-serif`;
-        ctx.fillText("Tutor Sketch Pad", sx + 16 * scale, sy + 26 * scale);
+        ctx.font = `900 ${Math.round(14 * scale)}px Nunito, sans-serif`;
+        ctx.fillText("Tutor Sketch Pad", sLogoX + sLogoSz + 9 * scale, sy + topHeadH * 0.48);
+        ctx.fillStyle = "#4C6EF5";
+        ctx.font = `700 ${Math.round(10 * scale)}px Inter, sans-serif`;
+        ctx.fillText("Auto-Shape & Calligraphy Ink", sLogoX + sLogoSz + 9 * scale, sy + topHeadH * 0.78);
+
+        // Mode pill on right of sketch header
+        const bModeLabel = document.getElementById("btnBoardBg")?.textContent || "Dots";
+        const pillW = 46 * scale, pillH = 20 * scale;
+        const pillX = sx + sw - pillW - 12 * scale;
+        const pillY = sy + (topHeadH - pillH) / 2;
+        drawRoundRectPath(ctx, pillX, pillY, pillW, pillH, 6 * scale);
+        ctx.fillStyle = "#F8FAFF";
+        ctx.fill();
+        ctx.strokeStyle = "#CBD5E1";
+        ctx.lineWidth = Math.max(1, scale);
+        ctx.stroke();
+        ctx.fillStyle = "#1A2B6B";
+        ctx.font = `700 ${Math.round(10 * scale)}px Inter, sans-serif`;
+        ctx.textAlign = "center";
+        ctx.fillText(bModeLabel, pillX + pillW / 2, pillY + pillH * 0.68);
+        ctx.textAlign = "left";
+
+        // Stamp toolbar strip (3-Venn, Flow Box, Table)
+        ctx.fillStyle = "#F1F5F9";
+        ctx.fillRect(sx, sy + topHeadH, sw, stampsH);
+        ctx.strokeStyle = "#CBD5E1";
+        ctx.beginPath();
+        ctx.moveTo(sx, sy + topHeadH); ctx.lineTo(sx + sw, sy + topHeadH);
+        ctx.moveTo(sx, wy); ctx.lineTo(sx + sw, wy);
+        ctx.stroke();
+
+        const stampTags = ["3-Venn", "Flow Box", "Table"];
+        let bxCursor = sx + 10 * scale;
+        const btnH = Math.min(22 * scale, stampsH * 0.72);
+        const btnY = sy + topHeadH + (stampsH - btnH) / 2;
+        ctx.font = `700 ${Math.round(10 * scale)}px Inter, sans-serif`;
+        for (const lbl of stampTags) {
+          const bw2 = (lbl.length * 6.5 + 16) * scale;
+          drawRoundRectPath(ctx, bxCursor, btnY, bw2, btnH, 6 * scale);
+          ctx.fillStyle = "#FFFFFF";
+          ctx.fill();
+          ctx.strokeStyle = "#CBD5E1";
+          ctx.stroke();
+          ctx.fillStyle = "#1A2B6B";
+          ctx.textAlign = "center";
+          ctx.fillText(lbl, bxCursor + bw2 / 2, btnY + btnH * 0.68);
+          bxCursor += bw2 + 6 * scale;
+        }
+        ctx.textAlign = "left";
 
         // Grid background matching Dots / Ruled / Plain (cached offscreen)
         ctx.save();
