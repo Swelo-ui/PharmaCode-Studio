@@ -35,17 +35,22 @@
 - Independent PNG export and one-key clear (`B`).
 
 ### 4. Full HD Lecture Recorder & Real-Time Audio DSP
-- **1080p / 720p Capture (30 or 60 fps):** Records canvas/screen + mic (with optional system audio & circular teacher webcam PiP bubble) and 3-2-1 countdown.
+- **Zero-Banner Studio Canvas Capture (Default):** Composites the PDF stage, annotations, Tutor Sketch Pad, laser/spotlight cursor, and Teacher Webcam Bubble directly at **1080p / 720p (30 or 60 fps)** via `captureStream()` — **no Chrome `"Sharing this tab / Stop sharing"` top bar** and no screen-picker popup. (Optional `Screen / Tab Share` mode remains available in Settings.)
 - **Live Browser Noise Cancellation:** Uses an `AudioWorklet` + **RNNoise WASM** (`vendor/rnnoise/`) to suppress fan, AC, and background hiss in real time.
 - **Recordings Vault:** Stores recordings in browser **IndexedDB** on static/Vercel deployments, or in `recordings/` on disk when running the local Python server, with inline playback and download.
 
-### 5. Optional Local Python Studio (`server.py` + `audio_dsp.py`)
+### 5. AI Teacher Webcam Studio & Wireless Smartphone Camera (`webcam_studio.js` + `phonecam.html`)
+- **Wireless Phone Camera (QR + WebRTC):** Scan the built-in QR code from any Android/iPhone browser (via open-source **PeerJS** WebRTC) to stream your phone's front/rear HD camera directly into the Teacher Bubble — no third-party app install needed. Also supports switching between any local/USB/virtual cameras.
+- **AI Background Blur & Virtual Scenery:** Powered by open-source **MediaPipe Selfie Segmentation** (`@mediapipe/selfie_segmentation`) with *Soft DSLR Blur*, *Studio Bokeh*, *Modern Studio Office*, *Pharma/Medical Lab*, *Warm Educator Study*, *Navy Keynote*, *Dark Minimal*, and custom image upload.
+- **Professional Face & Lighting Grading:** 1-click presets (*Natural*, *Studio Glow*, *Warm*, *Crisp HD*, *Cinema*) plus live sliders for Face Light, Contrast, Warmth, Soft-Skin smoothing, Ring-Light key glow, Mirror, and Bubble Shape/Size/Border.
+
+### 6. Optional Local Python Studio (`server.py` + `audio_dsp.py`)
 When launched locally on port `4173`, `server.py` unlocks server-side post-processing:
 - **Stage 1 — WPE Dereverberation (`nara_wpe`):** Weighted Prediction Error blind dereverberation strips room echo and wall reflections.
 - **Stage 2 — Adaptive Spectral Gating (`noisereduce`):** Cleans residual background hum and static.
 - **FFmpeg H.264 MP4 Transcoding:** Converts recordings to High@L4.1 CFR `yuv420p` `.mp4` with AAC 192 kbps audio, high-pass EQ, compressor, and `-16 LUFS` loudness normalization (`+faststart`).
 
-### 6. Installable Desktop PWA
+### 7. Installable Desktop PWA
 - Preconfigured `manifest.webmanifest` and Service Worker (`sw.js`) for standalone window installation in Chrome/Edge, offline app shell caching, Edge-to-Edge Fullscreen (`F`), and Clean Mode (`Tab`).
 
 ---
@@ -104,14 +109,18 @@ This repository is standalone and preconfigured with `vercel.json`, `.verceligno
 ```text
 PharmaCode-Studio/
 ├── index.html                   # Studio UI, toolbars, Sketch Pad, Modals & Shortcuts
-├── app.js                       # Core canvas state, PDF.js, IndexedDB, Recorder & RNNoise pipeline
+├── phonecam.html                # Wireless Smartphone Camera sender page (WebRTC + PeerJS)
+├── app.js                       # Core canvas state, PDF.js, Studio Compositor Recorder & RNNoise
 ├── smart_ink.js                 # Perfect-Freehand + RDP + Geometric Shape Classifier
+├── webcam_studio.js             # MediaPipe AI Background Blur, Scenery, Face Filters & Phone Link
 ├── api/
 │   └── drive-proxy.js           # Vercel serverless proxy for public Google Drive PDFs
 ├── vendor/
 │   ├── pdf.min.js               # PDF.js runtime & worker
 │   ├── pdf.worker.min.js
 │   ├── perfect-freehand.js      # Calligraphy stroke generator
+│   ├── peerjs.min.js            # WebRTC P2P signaling for Wireless Phone Camera
+│   ├── qrcode.min.js            # Local QR code generator for Phone Camera pairing
 │   └── rnnoise/                 # RNNoise WASM + AudioWorklet noise suppression
 ├── icons/                       # PWA app icons (192, 512, maskable)
 ├── manifest.webmanifest         # PWA manifest

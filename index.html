@@ -310,10 +310,38 @@
     /* Webcam Face Bubble */
     #webcamPip {
       position: fixed; right: 24px; bottom: 24px;
-      width: 146px; height: 146px; border-radius: 50%;
-      object-fit: cover; border: 4px solid #4C6EF5;
+      width: 154px; height: 154px; border-radius: 50%;
+      overflow: hidden; border: 4px solid #4C6EF5;
       box-shadow: 0 12px 32px rgba(15, 26, 71, 0.35);
-      z-index: 80; display: none; cursor: move;
+      background: #0F1A47; z-index: 80; display: none;
+      cursor: move; user-select: none; touch-action: none;
+    }
+    #webcamCanvas {
+      width: 100%; height: 100%; display: block; pointer-events: none;
+    }
+    .cam-hero-card {
+      display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
+      background: linear-gradient(135deg, #EEF2FF 0%, #F8FAFF 100%);
+      border: 1.5px solid #C7D2FE; border-radius: 14px; padding: 10px 12px;
+    }
+    #camSettingsPreview {
+      width: 108px; height: 108px; border-radius: 50%;
+      background: #0F1A47; border: 3px solid #4C6EF5;
+      box-shadow: 0 8px 20px rgba(15, 26, 71, 0.22); flex-shrink: 0;
+    }
+    .cam-hero-actions { flex: 1; min-width: 220px; display: flex; flex-direction: column; gap: 7px; }
+    .cam-btn-row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+    .pill-choice-row { display: flex; gap: 5px; flex-wrap: wrap; justify-content: flex-end; }
+    .pill-choice {
+      padding: 4px 9px; border-radius: 8px; border: 1px solid #CBD5E1;
+      background: #fff; color: var(--navy); font-size: 11px; font-weight: 700; cursor: pointer;
+    }
+    .pill-choice.on { background: var(--blue); border-color: var(--blue); color: #fff; }
+    .cam-slider { width: 130px; accent-color: #4C6EF5; cursor: pointer; }
+    .qr-box {
+      background: #fff; padding: 12px; border-radius: 16px;
+      border: 2px solid #C7D2FE; display: inline-flex; align-items: center; justify-content: center;
+      box-shadow: 0 10px 25px rgba(26, 43, 107, 0.12);
     }
 
     /* Countdown Overlay */
@@ -753,8 +781,11 @@
   <!-- GLOBAL ALWAYS-VISIBLE CURSOR / LASER RING -->
   <div id="cursorIndicator"></div>
 
-  <!-- OPTIONAL WEBCAM BUBBLE -->
-  <video id="webcamPip" autoplay muted playsinline></video>
+  <!-- OPTIONAL WEBCAM BUBBLE (AI SEGMENTED + PRO FILTERS) -->
+  <video id="webcamSourceVideo" autoplay muted playsinline style="display:none;"></video>
+  <div id="webcamPip" title="Drag Teacher Bubble anywhere">
+    <canvas id="webcamCanvas" width="480" height="480"></canvas>
+  </div>
 
   <!-- COUNTDOWN OVERLAY -->
   <div id="countdownOverlay">3</div>
@@ -795,6 +826,7 @@
       <div class="tabs-bar">
         <button class="tab-btn active" data-tab="tabRecordings">Recordings Vault</button>
         <button class="tab-btn" data-tab="tabRecConfig">Full HD Recording</button>
+        <button class="tab-btn" data-tab="tabCameraStudio">Camera &amp; AI</button>
         <button class="tab-btn" data-tab="tabStudioTools">Drawing &amp; PDF</button>
         <button class="tab-btn" data-tab="tabShortcuts">Shortcuts</button>
       </div>
@@ -807,6 +839,13 @@
 
       <!-- TAB 2: RECORDING SETTINGS -->
       <div class="tab-panel" id="tabRecConfig">
+        <div class="setting-row">
+          <label><b>Recording Capture Mode</b><small>Studio Canvas has zero Chrome top "Stop sharing" bar</small></label>
+          <select id="cfgCaptureMode">
+            <option value="studio" selected>Studio Canvas (No Top Banner)</option>
+            <option value="screen">Screen / Tab Share (External)</option>
+          </select>
+        </div>
         <div class="setting-row">
           <label><b>Video Resolution</b><small>Record crisp 1920x1080 Full HD or 720p</small></label>
           <select id="cfgRes">
@@ -850,8 +889,107 @@
           <button class="btn-ghost" id="cfgSysAudio">OFF</button>
         </div>
         <div class="setting-row">
-          <label><b>Teacher Webcam Bubble (PiP)</b><small>Optional circular camera corner overlay</small></label>
-          <button class="btn-ghost" id="cfgWebcam">OFF</button>
+          <label><b>Teacher Webcam Bubble (PiP)</b><small>AI background blur, virtual scenery, filters &amp; Phone Cam</small></label>
+          <div style="display:flex;gap:6px;align-items:center;">
+            <button class="btn-ghost" id="btnOpenCamStudio">AI Studio</button>
+            <button class="btn-ghost" id="cfgWebcam">OFF</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 3: CAMERA, PHONE LINK & AI STUDIO -->
+      <div class="tab-panel" id="tabCameraStudio">
+        <div class="cam-hero-card">
+          <canvas id="camSettingsPreview" width="216" height="216"></canvas>
+          <div class="cam-hero-actions">
+            <div class="cam-btn-row">
+              <button class="btn-primary" id="btnCamToggle2">Turn Camera ON</button>
+              <button class="btn-ghost" id="btnConnectPhoneCam">Use Phone Camera (QR)</button>
+            </div>
+            <div class="cam-btn-row">
+              <select id="cfgCamDevice" style="flex:1;min-width:150px;padding:6px 8px;border-radius:8px;border:1.5px solid #CBD5E1;font-size:12px;background:#fff;color:var(--navy);">
+                <option value="">Default System Camera</option>
+              </select>
+              <button class="btn-ghost" id="btnRefreshCams" title="Refresh Camera List">&#x21bb;</button>
+            </div>
+            <small id="camSourceBadge" style="font-size:11px;color:var(--muted);">Tip: Connect any Android/iPhone wirelessly via QR — no app needed.</small>
+          </div>
+        </div>
+
+        <div class="setting-row">
+          <label><b>AI Background &amp; Virtual Scenery</b><small>Powered by MediaPipe AI Selfie Segmentation</small></label>
+          <div style="display:flex;gap:6px;align-items:center;">
+            <select id="cfgCamBgMode">
+              <option value="none">Original Room</option>
+              <option value="blur-soft">Soft DSLR Blur</option>
+              <option value="blur-strong">Studio Bokeh Blur</option>
+              <option value="scene-office">Modern Studio Office</option>
+              <option value="scene-pharma">Pharma / Medical Lab</option>
+              <option value="scene-library">Warm Educator Study</option>
+              <option value="scene-navy">PharmaCode Navy Keynote</option>
+              <option value="scene-dark">Pure Dark Minimal</option>
+              <option value="scene-custom">Custom Background Image</option>
+            </select>
+            <label class="btn-ghost" style="cursor:pointer;">
+              Upload
+              <input type="file" id="cfgCustomBgFile" accept="image/*" hidden />
+            </label>
+          </div>
+        </div>
+
+        <div class="setting-row">
+          <label><b>Pro Face Look Presets</b><small>1-click broadcast lighting &amp; color grading</small></label>
+          <div class="pill-choice-row" id="camPresetRow">
+            <button class="pill-choice" data-preset="natural">Natural</button>
+            <button class="pill-choice on" data-preset="studio">Studio Glow</button>
+            <button class="pill-choice" data-preset="warm">Warm</button>
+            <button class="pill-choice" data-preset="crisp">Crisp HD</button>
+            <button class="pill-choice" data-preset="cinema">Cinema</button>
+          </div>
+        </div>
+
+        <div class="setting-row">
+          <label><b>Face Light &amp; Contrast</b><small>Brighten dim room lighting &amp; add depth</small></label>
+          <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+            <span style="font-size:11px;font-weight:700;">Light</span>
+            <input class="cam-slider" type="range" id="cfgCamBrightness" min="80" max="145" value="109" />
+            <span style="font-size:11px;font-weight:700;">Contrast</span>
+            <input class="cam-slider" type="range" id="cfgCamContrast" min="85" max="135" value="107" />
+          </div>
+        </div>
+
+        <div class="setting-row">
+          <label><b>Warmth &amp; Soft Skin Smooth</b><small>Natural skin tone &amp; smooth webcam grain</small></label>
+          <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+            <span style="font-size:11px;font-weight:700;">Warmth</span>
+            <input class="cam-slider" type="range" id="cfgCamWarmth" min="-25" max="35" value="8" />
+            <span style="font-size:11px;font-weight:700;">Smooth</span>
+            <input class="cam-slider" type="range" id="cfgCamSmooth" min="0" max="100" value="24" />
+          </div>
+        </div>
+
+        <div class="setting-row">
+          <label><b>Bubble Style &amp; Lighting</b><small>Shape, size, ring-light key &amp; mirror</small></label>
+          <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+            <select id="cfgCamShape">
+              <option value="circle">Circle</option>
+              <option value="rounded">Rounded Square</option>
+              <option value="portrait">Portrait Card</option>
+            </select>
+            <select id="cfgCamSize">
+              <option value="sm">Small</option>
+              <option value="md">Medium</option>
+              <option value="lg">Large</option>
+            </select>
+            <select id="cfgCamBorder">
+              <option value="blue">Blue Ring</option>
+              <option value="white">Clean White</option>
+              <option value="gold">Gold Pro</option>
+              <option value="none">Minimal</option>
+            </select>
+            <button class="btn-primary" id="cfgCamRingLight">Ring Light: ON</button>
+            <button class="btn-primary" id="cfgCamMirror">Mirror: ON</button>
+          </div>
         </div>
       </div>
 
@@ -930,11 +1068,35 @@
     </div>
   </div>
 
+  <!-- WIRELESS PHONE CAMERA QR MODAL -->
+  <div class="modal-backdrop" id="phoneQrModal">
+    <div class="modal-card" style="width:430px;text-align:center;align-items:center;">
+      <div class="modal-head" style="width:100%;">
+        <h3>Use Smartphone Camera</h3>
+        <button class="btn-ghost" id="btnClosePhoneQr">Close</button>
+      </div>
+      <p style="font-size:12.5px;color:var(--muted);line-height:1.45;">
+        Scan this QR code with your Android or iPhone camera (Chrome/Safari). Your phone streams live HD video wirelessly to PharmaCode Studio!
+      </p>
+      <div class="qr-box" id="phoneQrBox"></div>
+      <div id="phoneQrStatus" style="font-size:12px;font-weight:700;color:#4C6EF5;padding:4px 10px;background:#EEF2FF;border-radius:999px;">
+        Initializing wireless room...
+      </div>
+      <div style="display:flex;gap:6px;width:100%;align-items:center;">
+        <input type="text" id="phoneQrUrlInput" readonly style="flex:1;padding:7px 10px;border-radius:8px;border:1.5px solid #CBD5E1;font-size:11.5px;background:#F8FAFF;color:var(--navy);" />
+        <button class="btn-primary" id="btnCopyPhoneUrl">Copy Link</button>
+      </div>
+    </div>
+  </div>
+
   <div id="toast"></div>
 
   <script src="vendor/perfect-freehand.js"></script>
   <script src="vendor/pdf.min.js"></script>
+  <script src="vendor/peerjs.min.js"></script>
+  <script src="vendor/qrcode.min.js"></script>
   <script src="smart_ink.js"></script>
+  <script src="webcam_studio.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

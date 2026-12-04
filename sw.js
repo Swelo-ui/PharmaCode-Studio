@@ -1,10 +1,12 @@
 /* PharmaCode Studio Service Worker — App Shell + Offline Support */
-const CACHE_NAME = "pharmacode-studio-pwa-v1";
+const CACHE_NAME = "pharmacode-studio-pwa-v2";
 const APP_SHELL = [
   "/",
   "/index.html",
+  "/phonecam.html",
   "/app.js",
   "/smart_ink.js",
+  "/webcam_studio.js",
   "/pdfs.json",
   "/manifest.webmanifest",
   "/logo.png",
@@ -13,7 +15,8 @@ const APP_SHELL = [
   "/vendor/pdf.min.js",
   "/vendor/pdf.worker.min.js",
   "/vendor/perfect-freehand.js",
-  "/vendor/lucide.min.js"
+  "/vendor/peerjs.min.js",
+  "/vendor/qrcode.min.js"
 ];
 
 self.addEventListener("install", (event) => {

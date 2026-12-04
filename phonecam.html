@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>PharmaCode Studio — Wireless Phone Camera</title>
+  <link rel="icon" type="image/png" href="icons/icon-192.png" />
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      height: 100%; width: 100%; overflow: hidden;
+      background: #0B1230; color: #F8FAFC;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    .app {
+      display: flex; flex-direction: column; height: 100%;
+      padding: env(safe-area-inset-top, 12px) 14px env(safe-area-inset-bottom, 16px);
+      gap: 12px;
+    }
+    .hdr {
+      display: flex; align-items: center; justify-content: space-between;
+      background: rgba(255,255,255,0.07); border: 1px solid rgba(255,255,255,0.12);
+      border-radius: 14px; padding: 10px 14px;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .brand img { width: 34px; height: 34px; border-radius: 9px; }
+    .brand b { display: block; font-size: 14px; }
+    .brand small { display: block; font-size: 11px; color: #93C5FD; }
+    .pill {
+      font-size: 11px; font-weight: 700; padding: 5px 10px; border-radius: 999px;
+      background: rgba(245, 158, 11, 0.18); color: #FCD34D; border: 1px solid rgba(245, 158, 11, 0.45);
+    }
+    .pill.live {
+      background: rgba(16, 185, 129, 0.22); color: #6EE7B7; border-color: rgba(16, 185, 129, 0.55);
+    }
+    .pill.err {
+      background: rgba(239, 68, 68, 0.22); color: #FCA5A5; border-color: rgba(239, 68, 68, 0.55);
+    }
+    .stage {
+      position: relative; flex: 1; border-radius: 18px; overflow: hidden;
+      background: #060A1D; border: 1.5px solid rgba(99, 102, 241, 0.35);
+      display: flex; align-items: center; justify-content: center;
+    }
+    video {
+      width: 100%; height: 100%; object-fit: cover;
+      transform: scaleX(-1);
+    }
+    video.unmirrored { transform: none; }
+    .overlay-msg {
+      position: absolute; inset: 0; display: flex; flex-direction: column;
+      align-items: center; justify-content: center; gap: 12px;
+      background: rgba(11, 18, 48, 0.85); padding: 24px; text-align: center;
+    }
+    .overlay-msg.hidden { display: none; }
+    .room-row {
+      display: flex; gap: 8px; align-items: center; width: 100%; max-width: 320px;
+    }
+    .room-row input {
+      flex: 1; padding: 10px 12px; border-radius: 10px;
+      border: 1.5px solid rgba(147, 197, 253, 0.4);
+      background: rgba(255,255,255,0.08); color: #fff; font-weight: 700; text-align: center;
+    }
+    .controls {
+      display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px;
+    }
+    button {
+      border: none; border-radius: 12px; padding: 12px 8px; font-weight: 700; font-size: 12px;
+      cursor: pointer; color: #fff; background: rgba(255,255,255,0.10);
+      border: 1px solid rgba(255,255,255,0.14);
+    }
+    button.primary { background: #4C6EF5; border-color: #6366F1; padding: 12px 18px; font-size: 14px; }
+    button.active { background: #10B981; border-color: #34D399; }
+    button.danger { background: rgba(239, 68, 68, 0.25); border-color: rgba(239, 68, 68, 0.5); color: #FCA5A5; }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header class="hdr">
+      <div class="brand">
+        <img src="icons/icon-192.png" alt="PharmaCode" />
+        <div>
+          <b>Phone Camera Link</b>
+          <small id="roomLabel">Room: —</small>
+        </div>
+      </div>
+      <span class="pill" id="statusPill">Ready</span>
+    </header>
+
+    <div class="stage">
+      <video id="preview" autoplay muted playsinline></video>
+      <div class="overlay-msg" id="startOverlay">
+        <b style="font-size:18px;">Stream Phone Camera to PC</b>
+        <p style="font-size:13px;color:#CBD5E1;max-width:300px;line-height:1.45;">
+          Tap below to allow camera access and stream live HD video directly into your PharmaCode Studio Teacher Bubble.
+        </p>
+        <div class="room-row">
+          <input id="roomInput" type="text" placeholder="PHARMA-XXXXXX" />
+        </div>
+        <button class="primary" id="btnStart">Start &amp; Connect Camera</button>
+      </div>
+    </div>
+
+    <div class="controls">
+      <button id="btnFlip">Flip Cam</button>
+      <button id="btnQuality">720p HD</button>
+      <button id="btnTorch">Flash Off</button>
+      <button class="danger" id="btnDisconnect">Stop</button>
+    </div>
+  </div>
+
+  <script src="vendor/peerjs.min.js"></script>
+  <script>
+    (function () {
+      const qs = new URLSearchParams(location.search);
+      const roomInput = document.getElementById("roomInput");
+      const roomLabel = document.getElementById("roomLabel");
+      const statusPill = document.getElementById("statusPill");
+      const preview = document.getElementById("preview");
+      const startOverlay = document.getElementById("startOverlay");
+      const btnStart = document.getElementById("btnStart");
+      const btnFlip = document.getElementById("btnFlip");
+      const btnQuality = document.getElementById("btnQuality");
+      const btnTorch = document.getElementById("btnTorch");
+      const btnDisconnect = document.getElementById("btnDisconnect");
+
+      let roomId = (qs.get("room") || "").trim();
+      roomInput.value = roomId;
+      roomLabel.textContent = roomId ? `Room: ${roomId}` : "Enter Room ID";
+
+      let facing = "user";
+      let hd1080 = false;
+      let torchOn = false;
+      let stream = null;
+      let peer = null;
+      let currentCall = null;
+      let dataConn = null;
+      let wakeLock = null;
+
+      function setStatus(text, kind = "") {
+        statusPill.textContent = text;
+        statusPill.className = "pill" + (kind ? " " + kind : "");
+      }
+
+      async function requestWakeLock() {
+        try {
+          if ("wakeLock" in navigator) wakeLock = await navigator.wakeLock.request("screen");
+        } catch (_) {}
+      }
+
+      async function openCamera() {
+        if (stream) stream.getTracks().forEach((t) => t.stop());
+        const w = hd1080 ? 1920 : 1280;
+        const h = hd1080 ? 1080 : 720;
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: {
+            facingMode: { ideal: facing },
+            width: { ideal: w },
+            height: { ideal: h },
+            frameRate: { ideal: 30 },
+          },
+          audio: false,
+        });
+        preview.srcObject = stream;
+        preview.classList.toggle("unmirrored", facing === "environment");
+        torchOn = false;
+        btnTorch.textContent = "Flash Off";
+        btnTorch.classList.remove("active");
+        return stream;
+      }
+
+      function connectPeer() {
+        roomId = roomInput.value.trim();
+        if (!roomId) {
+          setStatus("Missing Room ID", "err");
+          return;
+        }
+        roomLabel.textContent = `Room: ${roomId}`;
+        if (peer) { try { peer.destroy(); } catch (_) {} }
+        setStatus("Connecting...");
+
+        peer = new Peer(undefined, {
+          debug: 1,
+          config: {
+            iceServers: [
+              { urls: "stun:stun.l.google.com:19302" },
+              { urls: "stun:stun1.l.google.com:19302" },
+              { urls: "stun:stun2.l.google.com:19302" },
+            ],
+          },
+        });
+
+        peer.on("open", () => {
+          dataConn = peer.connect(roomId);
+          dataConn.on("open", () => {
+            dataConn.send({ type: "status", text: "Phone connected — streaming HD!" });
+          });
+          currentCall = peer.call(roomId, stream);
+          if (currentCall) {
+            setStatus("Live Streaming", "live");
+            currentCall.on("close", () => setStatus("Disconnected", "err"));
+            currentCall.on("error", () => setStatus("Stream Error", "err"));
+          } else {
+            setStatus("Call Failed", "err");
+          }
+        });
+
+        peer.on("error", (err) => {
+          setStatus(err?.type || "Error", "err");
+        });
+      }
+
+      async function startAll() {
+        try {
+          setStatus("Starting Cam...");
+          await openCamera();
+          startOverlay.classList.add("hidden");
+          requestWakeLock();
+          connectPeer();
+        } catch (err) {
+          setStatus("Cam Blocked", "err");
+          alert("Please allow camera permission on your phone browser.");
+        }
+      }
+
+      btnStart.addEventListener("click", startAll);
+
+      btnFlip.addEventListener("click", async () => {
+        facing = facing === "user" ? "environment" : "user";
+        await openCamera();
+        if (currentCall && currentCall.peerConnection) {
+          const newTrack = stream.getVideoTracks()[0];
+          const sender = currentCall.peerConnection.getSenders().find((s) => s.track && s.track.kind === "video");
+          if (sender && newTrack) await sender.replaceTrack(newTrack);
+        } else {
+          connectPeer();
+        }
+      });
+
+      btnQuality.addEventListener("click", async () => {
+        hd1080 = !hd1080;
+        btnQuality.textContent = hd1080 ? "1080p FHD" : "720p HD";
+        btnQuality.classList.toggle("active", hd1080);
+        if (stream) {
+          await openCamera();
+          if (currentCall && currentCall.peerConnection) {
+            const newTrack = stream.getVideoTracks()[0];
+            const sender = currentCall.peerConnection.getSenders().find((s) => s.track && s.track.kind === "video");
+            if (sender && newTrack) await sender.replaceTrack(newTrack);
+          }
+        }
+      });
+
+      btnTorch.addEventListener("click", async () => {
+        const track = stream?.getVideoTracks?.()[0];
+        if (!track) return;
+        const caps = track.getCapabilities ? track.getCapabilities() : {};
+        if (!caps.torch) {
+          setStatus("No Flash", "");
+          setTimeout(() => setStatus("Live Streaming", "live"), 1200);
+          return;
+        }
+        torchOn = !torchOn;
+        await track.applyConstraints({ advanced: [{ torch: torchOn }] }).catch(() => {});
+        btnTorch.textContent = torchOn ? "Flash ON" : "Flash Off";
+        btnTorch.classList.toggle("active", torchOn);
+      });
+
+      btnDisconnect.addEventListener("click", () => {
+        if (currentCall) { try { currentCall.close(); } catch (_) {} }
+        if (peer) { try { peer.destroy(); } catch (_) {} }
+        if (stream) stream.getTracks().forEach((t) => t.stop());
+        try { wakeLock?.release(); } catch (_) {}
+        startOverlay.classList.remove("hidden");
+        setStatus("Stopped");
+      });
+    })();
+  </script>
+</body>
+</html>

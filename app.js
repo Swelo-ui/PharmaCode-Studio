@@ -53,6 +53,7 @@
     pageObserver: null,
     thumbObserver: null,
     // Recording config
+    recCaptureMode: savedPrefs.recCaptureMode || "studio", // "studio" (no Chrome banner) | "screen"
     recRes: savedPrefs.recRes || "1080p",
     recFps: savedPrefs.recFps || 30,
     recAutoMp4: savedPrefs.recAutoMp4 !== false,
@@ -78,6 +79,7 @@
         pdfQuality: state.pdfQuality,
         smoothInk: state.smoothInk,
         handwritingFont: state.handwritingFont,
+        recCaptureMode: state.recCaptureMode,
         recRes: state.recRes,
         recFps: state.recFps,
         recAutoMp4: state.recAutoMp4,
@@ -1762,6 +1764,7 @@
   const recPlayer = document.getElementById("recPlayer");
 
   function syncSettingsUI() {
+    document.getElementById("cfgCaptureMode").value = state.recCaptureMode;
     document.getElementById("cfgRes").value = state.recRes;
     document.getElementById("cfgFps").value = String(state.recFps);
     document.getElementById("cfgPdfQuality").value = state.pdfQuality;
@@ -1942,6 +1945,7 @@
   });
 
   // Config Controls (Persisted)
+  document.getElementById("cfgCaptureMode").addEventListener("change", (e) => { state.recCaptureMode = e.target.value; savePrefs(); });
   document.getElementById("cfgRes").addEventListener("change", (e) => { state.recRes = e.target.value; savePrefs(); });
   document.getElementById("cfgFps").addEventListener("change", (e) => { state.recFps = Number(e.target.value); savePrefs(); });
   document.getElementById("cfgPdfQuality").addEventListener("change", (e) => {
@@ -2120,26 +2124,225 @@
     micTesting = false;
   });
 
-  // Webcam PiP Bubble
+  // ── PRO WEBCAM STUDIO & WIRELESS PHONE CAMERA WIRING ──────────
   const webcamPip = document.getElementById("webcamPip");
-  document.getElementById("cfgWebcam").addEventListener("click", async function () {
-    if (state.webcamStream) {
-      state.webcamStream.getTracks().forEach((t) => t.stop());
+  const webcamCanvas = document.getElementById("webcamCanvas");
+  const webcamSourceVideo = document.getElementById("webcamSourceVideo");
+  const camSettingsPreview = document.getElementById("camSettingsPreview");
+  const cfgWebcamBtn = document.getElementById("cfgWebcam");
+  const btnCamToggle2 = document.getElementById("btnCamToggle2");
+  const cfgCamDevice = document.getElementById("cfgCamDevice");
+  const camSourceBadge = document.getElementById("camSourceBadge");
+  const phoneQrModal = document.getElementById("phoneQrModal");
+  const phoneQrBox = document.getElementById("phoneQrBox");
+  const phoneQrStatus = document.getElementById("phoneQrStatus");
+  const phoneQrUrlInput = document.getElementById("phoneQrUrlInput");
+
+  function syncCamStudioUI() {
+    if (!window.PharmaWebcamStudio) return;
+    const isOn = PharmaWebcamStudio.isActive();
+    const srcType = PharmaWebcamStudio.getSourceType();
+    const c = PharmaWebcamStudio.getConfig();
+
+    if (cfgWebcamBtn) {
+      cfgWebcamBtn.textContent = isOn ? "ON" : "OFF";
+      cfgWebcamBtn.className = isOn ? "btn-primary" : "btn-ghost";
+    }
+    if (btnCamToggle2) {
+      btnCamToggle2.textContent = isOn ? "Turn Camera OFF" : "Turn Camera ON";
+      btnCamToggle2.className = isOn ? "btn-red" : "btn-primary";
+    }
+    if (camSourceBadge) {
+      camSourceBadge.textContent = isOn
+        ? (srcType === "phone" ? "Active: Wireless Smartphone Camera (HD)" : "Active: Local / USB Camera + AI Studio")
+        : "Tip: Connect any Android/iPhone wirelessly via QR — no app needed.";
+      camSourceBadge.style.color = isOn ? "#059669" : "var(--muted)";
+    }
+
+    document.getElementById("cfgCamBgMode").value = c.bgMode;
+    document.getElementById("cfgCamBrightness").value = String(c.brightness);
+    document.getElementById("cfgCamContrast").value = String(c.contrast);
+    document.getElementById("cfgCamWarmth").value = String(c.warmth);
+    document.getElementById("cfgCamSmooth").value = String(c.skinSmooth);
+    document.getElementById("cfgCamShape").value = c.shape;
+    document.getElementById("cfgCamSize").value = c.size;
+    document.getElementById("cfgCamBorder").value = c.border;
+
+    const ringBtn = document.getElementById("cfgCamRingLight");
+    ringBtn.textContent = c.ringLight ? "Ring Light: ON" : "Ring Light: OFF";
+    ringBtn.className = c.ringLight ? "btn-primary" : "btn-ghost";
+
+    const mirBtn = document.getElementById("cfgCamMirror");
+    mirBtn.textContent = c.mirror ? "Mirror: ON" : "Mirror: OFF";
+    mirBtn.className = c.mirror ? "btn-primary" : "btn-ghost";
+
+    document.querySelectorAll("#camPresetRow .pill-choice").forEach((b) => {
+      b.classList.toggle("on", b.dataset.preset === c.preset);
+    });
+    if (camSettingsPreview) {
+      camSettingsPreview.style.borderRadius = c.shape === "circle" ? "50%" : "18px";
+    }
+  }
+
+  async function populateCameraDevices() {
+    if (!window.PharmaWebcamStudio || !cfgCamDevice) return;
+    const devs = await PharmaWebcamStudio.listVideoDevices();
+    const cur = PharmaWebcamStudio.getConfig().deviceId;
+    cfgCamDevice.innerHTML = `<option value="">Default System Camera</option>`;
+    devs.forEach((d, idx) => {
+      const opt = document.createElement("option");
+      opt.value = d.deviceId;
+      opt.textContent = d.label || `Camera ${idx + 1}`;
+      if (d.deviceId === cur) opt.selected = true;
+      cfgCamDevice.appendChild(opt);
+    });
+  }
+
+  if (window.PharmaWebcamStudio) {
+    PharmaWebcamStudio.init({
+      videoEl: webcamSourceVideo,
+      canvasEl: webcamCanvas,
+      pipEl: webcamPip,
+      previewEl: camSettingsPreview,
+      onStatus: () => syncCamStudioUI(),
+    });
+    syncCamStudioUI();
+    populateCameraDevices();
+  }
+
+  async function toggleWebcamBubble() {
+    if (!window.PharmaWebcamStudio) return;
+    if (PharmaWebcamStudio.isActive()) {
+      PharmaWebcamStudio.stopCamera();
       state.webcamStream = null;
-      webcamPip.style.display = "none";
-      this.textContent = "OFF";
-      this.className = "btn-ghost";
       return;
     }
     try {
-      const s = await navigator.mediaDevices.getUserMedia({ video: { width: 480, height: 480 }, audio: false });
-      state.webcamStream = s;
-      webcamPip.srcObject = s;
-      webcamPip.style.display = "block";
-      this.textContent = "ON";
-      this.className = "btn-primary";
+      state.webcamStream = await PharmaWebcamStudio.startLocalCamera();
+      await populateCameraDevices();
+      showToast("Pro Teacher Camera ON");
     } catch (_) {
       showToast("Camera access denied");
+    }
+  }
+
+  cfgWebcamBtn.addEventListener("click", toggleWebcamBubble);
+  btnCamToggle2?.addEventListener("click", toggleWebcamBubble);
+  document.getElementById("btnOpenCamStudio")?.addEventListener("click", () => {
+    openSettingsTab("tabCameraStudio");
+    populateCameraDevices();
+  });
+  document.getElementById("btnRefreshCams")?.addEventListener("click", async () => {
+    await populateCameraDevices();
+    showToast("Camera list refreshed");
+  });
+  cfgCamDevice?.addEventListener("change", async (e) => {
+    const devId = e.target.value;
+    PharmaWebcamStudio.updateConfig({ deviceId: devId });
+    if (PharmaWebcamStudio.isActive()) {
+      try {
+        state.webcamStream = await PharmaWebcamStudio.startLocalCamera(devId);
+        showToast("Switched camera source");
+      } catch (_) {
+        showToast("Could not switch to selected camera");
+      }
+    }
+  });
+
+  document.getElementById("cfgCamBgMode")?.addEventListener("change", (e) => {
+    PharmaWebcamStudio.updateConfig({ bgMode: e.target.value });
+  });
+  document.getElementById("cfgCustomBgFile")?.addEventListener("change", (e) => {
+    const f = e.target.files?.[0];
+    if (!f) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const c = document.createElement("canvas");
+        c.width = 480; c.height = 480;
+        const ctx = c.getContext("2d");
+        const sc = Math.max(480 / img.width, 480 / img.height);
+        const cw = 480 / sc, ch = 480 / sc;
+        ctx.drawImage(img, (img.width - cw) / 2, (img.height - ch) / 2, cw, ch, 0, 0, 480, 480);
+        PharmaWebcamStudio.updateConfig({ customBgDataUrl: c.toDataURL("image/jpeg", 0.85), bgMode: "scene-custom" });
+        showToast("Custom studio background applied!");
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(f);
+  });
+
+  document.querySelectorAll("#camPresetRow .pill-choice").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      PharmaWebcamStudio.updateConfig({ preset: btn.dataset.preset });
+    });
+  });
+  document.getElementById("cfgCamBrightness")?.addEventListener("input", (e) => {
+    PharmaWebcamStudio.updateConfig({ brightness: Number(e.target.value), preset: "custom" });
+  });
+  document.getElementById("cfgCamContrast")?.addEventListener("input", (e) => {
+    PharmaWebcamStudio.updateConfig({ contrast: Number(e.target.value), preset: "custom" });
+  });
+  document.getElementById("cfgCamWarmth")?.addEventListener("input", (e) => {
+    PharmaWebcamStudio.updateConfig({ warmth: Number(e.target.value), preset: "custom" });
+  });
+  document.getElementById("cfgCamSmooth")?.addEventListener("input", (e) => {
+    PharmaWebcamStudio.updateConfig({ skinSmooth: Number(e.target.value), preset: "custom" });
+  });
+  document.getElementById("cfgCamShape")?.addEventListener("change", (e) => {
+    PharmaWebcamStudio.updateConfig({ shape: e.target.value });
+  });
+  document.getElementById("cfgCamSize")?.addEventListener("change", (e) => {
+    PharmaWebcamStudio.updateConfig({ size: e.target.value });
+  });
+  document.getElementById("cfgCamBorder")?.addEventListener("change", (e) => {
+    PharmaWebcamStudio.updateConfig({ border: e.target.value });
+  });
+  document.getElementById("cfgCamRingLight")?.addEventListener("click", () => {
+    const cur = PharmaWebcamStudio.getConfig().ringLight;
+    PharmaWebcamStudio.updateConfig({ ringLight: !cur });
+  });
+  document.getElementById("cfgCamMirror")?.addEventListener("click", () => {
+    const cur = PharmaWebcamStudio.getConfig().mirror;
+    PharmaWebcamStudio.updateConfig({ mirror: !cur });
+  });
+
+  // Wireless Phone Camera QR Modal
+  document.getElementById("btnConnectPhoneCam")?.addEventListener("click", () => {
+    if (!window.PharmaWebcamStudio) return;
+    phoneQrModal.classList.add("open");
+    const sess = PharmaWebcamStudio.startPhoneHostSession({
+      onState: (kind, msg) => {
+        phoneQrStatus.textContent = msg;
+        phoneQrStatus.style.color = kind === "connected" ? "#059669" : (kind === "error" ? "#EF4444" : "#4C6EF5");
+        phoneQrStatus.style.background = kind === "connected" ? "#D1FAE5" : (kind === "error" ? "#FEE2E2" : "#EEF2FF");
+      },
+      onStream: (stream) => {
+        state.webcamStream = stream;
+        setTimeout(() => { phoneQrModal.classList.remove("open"); }, 800);
+        showToast("Smartphone Camera Connected in HD!");
+      },
+    });
+    if (sess) {
+      phoneQrUrlInput.value = sess.joinUrl;
+      PharmaWebcamStudio.renderQrToContainer(phoneQrBox, sess.joinUrl);
+    }
+  });
+  document.getElementById("btnClosePhoneQr")?.addEventListener("click", () => {
+    phoneQrModal.classList.remove("open");
+  });
+  phoneQrModal?.addEventListener("click", (e) => {
+    if (e.target === phoneQrModal) phoneQrModal.classList.remove("open");
+  });
+  document.getElementById("btnCopyPhoneUrl")?.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(phoneQrUrlInput.value);
+      showToast("Phone Camera link copied!");
+    } catch (_) {
+      phoneQrUrlInput.select();
+      document.execCommand("copy");
+      showToast("Link selected!");
     }
   });
 
@@ -2159,6 +2362,251 @@
     webcamPip.style.bottom = "auto";
   });
   webcamPip.addEventListener("pointerup", () => { dragCam = false; });
+
+  // ── ZERO-BANNER STUDIO STAGE COMPOSITOR (NO CHROME STOP-SHARING BAR) ──
+  function createStudioStageCaptureStream(targetW, targetH, targetFps) {
+    const stageCanvas = document.createElement("canvas");
+    stageCanvas.width = targetW;
+    stageCanvas.height = targetH;
+    const ctx = stageCanvas.getContext("2d");
+    const workspaceEl = document.querySelector(".workspace");
+    const sketchPaneEl = document.getElementById("sketchPane");
+    let stopped = false;
+    let rafHandle = 0;
+    let lastDraw = 0;
+    const frameInterval = 1000 / Math.max(15, targetFps || 30);
+
+    function drawRoundRectPath(c, x, y, w, h, r) {
+      const rr = Math.min(r, w / 2, h / 2);
+      c.beginPath();
+      c.moveTo(x + rr, y);
+      c.arcTo(x + w, y, x + w, y + h, rr);
+      c.arcTo(x + w, y + h, x, y + h, rr);
+      c.arcTo(x, y + h, x, y, rr);
+      c.arcTo(x, y, x + w, y, rr);
+      c.closePath();
+    }
+
+    function drawStageFrame(now) {
+      if (stopped) return;
+      rafHandle = requestAnimationFrame(drawStageFrame);
+      if (now - lastDraw < frameInterval * 0.85) return;
+      lastDraw = now;
+
+      const pdfRect = pdfPane.getBoundingClientRect();
+      const sketchOpen = sketchPaneEl && !sketchPaneEl.classList.contains("hidden");
+      const sketchRect = sketchOpen ? sketchPaneEl.getBoundingClientRect() : null;
+
+      // Stage covers [pdfPane + optional sketchPane] cleanly inside 1920x1080 or 1280x720
+      const stageLeft = pdfRect.left;
+      const stageTop = Math.min(pdfRect.top, sketchRect ? sketchRect.top : pdfRect.top);
+      const stageRight = sketchRect ? Math.max(pdfRect.right, sketchRect.right) : pdfRect.right;
+      const stageBottom = Math.max(pdfRect.bottom, sketchRect ? sketchRect.bottom : pdfRect.bottom);
+      const stageW = Math.max(1, stageRight - stageLeft);
+      const stageH = Math.max(1, stageBottom - stageTop);
+
+      const scale = Math.min(targetW / stageW, targetH / stageH);
+      const offX = (targetW - stageW * scale) / 2;
+      const offY = (targetH - stageH * scale) / 2;
+
+      const mapX = (clientX) => offX + (clientX - stageLeft) * scale;
+      const mapY = (clientY) => offY + (clientY - stageTop) * scale;
+
+      ctx.save();
+      ctx.fillStyle = "#EEF2FF";
+      ctx.fillRect(0, 0, targetW, targetH);
+
+      // 1. PDF Viewport Panel
+      const px = mapX(pdfRect.left);
+      const py = mapY(pdfRect.top);
+      const pw = pdfRect.width * scale;
+      const ph = pdfRect.height * scale;
+
+      ctx.save();
+      drawRoundRectPath(ctx, px, py, pw, ph, 18 * scale);
+      ctx.fillStyle = "#E8EEF8";
+      ctx.fill();
+      ctx.clip();
+
+      const cards = pdfPane.querySelectorAll(".page-card");
+      for (const card of cards) {
+        const cr = card.getBoundingClientRect();
+        if (cr.bottom < pdfRect.top || cr.top > pdfRect.bottom) continue;
+        const cx = mapX(cr.left);
+        const cy = mapY(cr.top);
+        const cw = cr.width * scale;
+        const ch = cr.height * scale;
+
+        ctx.save();
+        ctx.fillStyle = "#FFFFFF";
+        ctx.shadowColor = "rgba(26, 43, 107, 0.14)";
+        ctx.shadowBlur = 16 * scale;
+        ctx.fillRect(cx, cy, cw, ch);
+        ctx.shadowBlur = 0;
+
+        const pdfL = card.querySelector("canvas.pdf-layer");
+        const hlL = card.querySelector("canvas.hl-layer");
+        const inkL = card.querySelector("canvas.ink-layer");
+        const liveL = card.querySelector("canvas.live-layer");
+
+        if (pdfL && pdfL.width > 1) ctx.drawImage(pdfL, cx, cy, cw, ch);
+        if (hlL && hlL.width > 1) {
+          ctx.save();
+          ctx.globalCompositeOperation = "multiply";
+          ctx.drawImage(hlL, cx, cy, cw, ch);
+          ctx.restore();
+        }
+        if (inkL && inkL.width > 1) ctx.drawImage(inkL, cx, cy, cw, ch);
+        if (liveL && liveL.width > 1) ctx.drawImage(liveL, cx, cy, cw, ch);
+        ctx.restore();
+      }
+      ctx.restore();
+
+      // 2. Tutor Sketch Pad Panel (if visible)
+      if (sketchOpen && sketchRect && sketchRect.width > 10) {
+        const sx = mapX(sketchRect.left);
+        const sy = mapY(sketchRect.top);
+        const sw = sketchRect.width * scale;
+        const sh = sketchRect.height * scale;
+
+        ctx.save();
+        drawRoundRectPath(ctx, sx, sy, sw, sh, 18 * scale);
+        ctx.fillStyle = "#FFFFFF";
+        ctx.fill();
+        ctx.strokeStyle = "#CBD5E1";
+        ctx.lineWidth = Math.max(1, 1.5 * scale);
+        ctx.stroke();
+        ctx.clip();
+
+        const wrapR = sketchWrap.getBoundingClientRect();
+        const wx = mapX(wrapR.left);
+        const wy = mapY(wrapR.top);
+        const ww = wrapR.width * scale;
+        const wh = wrapR.height * scale;
+
+        // Sketch header strip
+        ctx.fillStyle = "#EEF2FF";
+        ctx.fillRect(sx, sy, sw, Math.max(0, wy - sy));
+        ctx.fillStyle = "#1A2B6B";
+        ctx.font = `800 ${Math.round(15 * scale)}px Nunito, sans-serif`;
+        ctx.fillText("Tutor Sketch Pad", sx + 16 * scale, sy + 26 * scale);
+
+        // Grid background matching Dots / Ruled / Plain
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(wx, wy, ww, wh);
+        ctx.clip();
+        ctx.fillStyle = "#FCFDFE";
+        ctx.fillRect(wx, wy, ww, wh);
+
+        if (sketchWrap.classList.contains("board-ruled")) {
+          ctx.strokeStyle = "#DCE6FA";
+          ctx.lineWidth = Math.max(1, scale);
+          const step = 28 * scale;
+          for (let ry = wy + step; ry < wy + wh; ry += step) {
+            ctx.beginPath(); ctx.moveTo(wx, ry); ctx.lineTo(wx + ww, ry); ctx.stroke();
+          }
+        } else if (!sketchWrap.classList.contains("board-plain")) {
+          ctx.fillStyle = "#CBD5E1";
+          const step = 20 * scale;
+          for (let dx = wx + step / 2; dx < wx + ww; dx += step) {
+            for (let dy = wy + step / 2; dy < wy + wh; dy += step) {
+              ctx.fillRect(dx, dy, Math.max(1.5, 1.6 * scale), Math.max(1.5, 1.6 * scale));
+            }
+          }
+        }
+
+        if (sketchHl && sketchHl.width > 1) {
+          ctx.save();
+          ctx.globalCompositeOperation = "multiply";
+          ctx.drawImage(sketchHl, wx, wy, ww, wh);
+          ctx.restore();
+        }
+        if (sketchInk && sketchInk.width > 1) ctx.drawImage(sketchInk, wx, wy, ww, wh);
+        if (sketchLive && sketchLive.width > 1) ctx.drawImage(sketchLive, wx, wy, ww, wh);
+        ctx.restore();
+        ctx.restore();
+      }
+
+      // 3. Teacher Webcam Bubble (with AI blur/scenery & pro face filters)
+      const camSpec = window.PharmaWebcamStudio?.getBubbleDrawSpec?.();
+      if (camSpec && camSpec.rect.width > 10) {
+        const br = camSpec.rect;
+        const bx = mapX(br.left);
+        const by = mapY(br.top);
+        const bw = br.width * scale;
+        const bh = br.height * scale;
+        const radius = camSpec.shape === "circle" ? Math.min(bw, bh) / 2 : 22 * scale;
+
+        ctx.save();
+        ctx.shadowColor = "rgba(15, 26, 71, 0.35)";
+        ctx.shadowBlur = 22 * scale;
+        drawRoundRectPath(ctx, bx, by, bw, bh, radius);
+        ctx.fillStyle = "#0F1A47";
+        ctx.fill();
+        ctx.shadowBlur = 0;
+        ctx.clip();
+        ctx.drawImage(camSpec.canvas, bx, by, bw, bh);
+        ctx.restore();
+
+        ctx.save();
+        drawRoundRectPath(ctx, bx, by, bw, bh, radius);
+        ctx.strokeStyle = camSpec.borderColor;
+        ctx.lineWidth = camSpec.borderWidth * scale;
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // 4. Cursor / Laser Pointer Indicator
+      if (cursorVisible && cursorX >= stageLeft && cursorX <= stageRight && cursorY >= stageTop && cursorY <= stageBottom) {
+        const lx = mapX(cursorX);
+        const ly = mapY(cursorY);
+        ctx.save();
+        if (state.tool === "laser") {
+          const g = ctx.createRadialGradient(lx, ly, 0, lx, ly, 16 * scale);
+          g.addColorStop(0, "#FFFFFF");
+          g.addColorStop(0.45, "#EF4444");
+          g.addColorStop(1, "rgba(239,68,68,0)");
+          ctx.fillStyle = g;
+          ctx.beginPath();
+          ctx.arc(lx, ly, 16 * scale, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (state.tool === "spotlight") {
+          ctx.strokeStyle = "#8B5CF6";
+          ctx.lineWidth = 2.5 * scale;
+          ctx.beginPath();
+          ctx.arc(lx, ly, 14 * scale, 0, Math.PI * 2);
+          ctx.stroke();
+        } else {
+          const rad = Math.max(6, state.width * 1.1) * scale;
+          ctx.strokeStyle = state.tool === "eraser" ? "#1A2B6B" : state.color;
+          ctx.lineWidth = 2 * scale;
+          ctx.beginPath();
+          ctx.arc(lx, ly, rad, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      ctx.restore();
+    }
+
+    drawStageFrame(performance.now());
+    const stream = stageCanvas.captureStream(targetFps || 30);
+    const vTrack = stream.getVideoTracks()[0];
+    if (vTrack && "contentHint" in vTrack) {
+      try { vTrack.contentHint = "detail"; } catch (_) {}
+    }
+
+    return {
+      stream,
+      stop: () => {
+        stopped = true;
+        if (rafHandle) cancelAnimationFrame(rafHandle);
+        stream.getTracks().forEach((t) => { try { t.stop(); } catch (_) {} });
+      },
+    };
+  }
 
   // ── FULL HD 1080p SCREEN + MIC RECORDER WITH PAUSE & VAULT SAVE ──
   const btnRecord = document.getElementById("btnRecord");
@@ -2218,23 +2666,30 @@
       state.recorder.stop();
       return;
     }
+    let stageCapture = null;
     try {
       const targetW = state.recRes === "1080p" ? 1920 : 1280;
       const targetH = state.recRes === "1080p" ? 1080 : 720;
-      const dispStream = await navigator.mediaDevices.getDisplayMedia({
-        video: {
-          width: { ideal: targetW, max: targetW },
-          height: { ideal: targetH, max: targetH },
-          frameRate: { ideal: state.recFps, max: state.recFps },
-        },
-        audio: state.recSysAudio,
-        preferCurrentTab: true,
-        systemAudio: state.recSysAudio ? "include" : "exclude",
-      });
+      let dispStream = null;
 
-      const vTrack = dispStream.getVideoTracks()[0];
-      if (vTrack && "contentHint" in vTrack) {
-        try { vTrack.contentHint = "detail"; } catch (_) {}
+      if (state.recCaptureMode === "screen") {
+        dispStream = await navigator.mediaDevices.getDisplayMedia({
+          video: {
+            width: { ideal: targetW, max: targetW },
+            height: { ideal: targetH, max: targetH },
+            frameRate: { ideal: state.recFps, max: state.recFps },
+          },
+          audio: state.recSysAudio,
+          preferCurrentTab: true,
+          systemAudio: state.recSysAudio ? "include" : "exclude",
+        });
+        const vTrack = dispStream.getVideoTracks()[0];
+        if (vTrack && "contentHint" in vTrack) {
+          try { vTrack.contentHint = "detail"; } catch (_) {}
+        }
+      } else {
+        stageCapture = createStudioStageCaptureStream(targetW, targetH, state.recFps);
+        dispStream = stageCapture.stream;
       }
 
       let combined = dispStream;
@@ -2259,7 +2714,7 @@
           const pipe = await buildStudioAudioPipeline(ac, micSrc);
           state.recRnnoiseNode = pipe.rnnoiseNode;
           pipe.outputNode.connect(dest);
-          if (state.recSysAudio && dispStream.getAudioTracks().length) {
+          if (state.recSysAudio && state.recCaptureMode === "screen" && dispStream.getAudioTracks().length) {
             ac.createMediaStreamSource(dispStream).connect(dest);
           }
           combined = new MediaStream([...dispStream.getVideoTracks(), ...dest.stream.getAudioTracks()]);
@@ -2281,6 +2736,7 @@
       rec.onstop = async () => {
         clearInterval(state.recTimerId);
         state.recorder = null;
+        if (stageCapture) stageCapture.stop();
         state.recStreams.forEach((s) => s.getTracks().forEach((t) => t.stop()));
         try { state.recRnnoiseNode?.destroy(); state.recAudioCtx?.close(); } catch (_) {}
         state.recRnnoiseNode = null;
@@ -2358,6 +2814,7 @@
       showToast(`Recording ${state.recRes} · ${state.recFps}fps (Detail Mode)`);
     } catch (_) {
       countdownEl.classList.remove("open");
+      if (stageCapture) stageCapture.stop();
       state.recStreams.forEach((s) => s.getTracks().forEach((t) => t.stop()));
       showToast("Recording cancelled");
     }
