@@ -1,5 +1,5 @@
 /* PharmaCode Studio Service Worker — App Shell + Offline Support */
-const CACHE_NAME = "pharmacode-studio-pwa-v7";
+const CACHE_NAME = "pharmacode-studio-pwa-v8";
 const APP_SHELL = [
   "/",
   "/index.html",

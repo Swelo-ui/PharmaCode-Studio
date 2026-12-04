@@ -512,21 +512,23 @@
     } catch (_) {
       stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
     }
-    disconnectPhonePeer(false);
+    disconnectPhonePeer(true);
     await setStream(stream, "local");
     return stream;
   }
 
   function stopCamera() {
     stopRenderLoop();
-    disconnectPhonePeer(false);
+    disconnectPhonePeer(true);
     lastSegMask = null;
     segBusy = false;
+    activeSourceType = "local";
     if (activeStream) {
       activeStream.getTracks().forEach((t) => { try { t.stop(); } catch (_) {} });
       activeStream = null;
     }
     if (sourceVideo) sourceVideo.srcObject = null;
+    if (outputCanvas) outputCanvas.getContext("2d")?.clearRect(0, 0, W, H);
     if (pipBox) pipBox.style.display = "none";
     notifyStatus();
   }

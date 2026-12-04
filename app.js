@@ -2382,6 +2382,7 @@
     if (PharmaWebcamStudio.isActive()) {
       PharmaWebcamStudio.stopCamera();
       state.webcamStream = null;
+      showToast("Teacher Camera OFF");
       return;
     }
     try {
