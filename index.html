@@ -1,0 +1,940 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PharmaCode Studio — Smart PDF Teaching &amp; Full HD Recorder</title>
+  <link rel="icon" href="logo.png?v=6" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <meta name="theme-color" content="#1A2B6B" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <link rel="apple-touch-icon" href="icons/icon-192.png" />
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Caveat:wght@600;700&family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@600;700&family=Nunito:wght@700;800;900&display=swap');
+
+    :root {
+      --navy: #1A2B6B;
+      --blue: #4C6EF5;
+      --surface: #F0F4FF;
+      --card: #FFFFFF;
+      --border: #DDE6FF;
+      --muted: #6B7FA3;
+      --topbar-h: 64px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%; height: 100%; overflow: hidden;
+      background: var(--surface);
+      font-family: 'DM Sans', system-ui, sans-serif;
+      color: var(--navy); user-select: none;
+    }
+
+    /* ── CLEAN RESPONSIVE HEADER ─────────────────────────────────── */
+    .topbar {
+      height: var(--topbar-h);
+      background: linear-gradient(95deg, #101B4D 0%, #1A2B6B 52%, #243C96 100%);
+      color: #fff;
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 0 14px; gap: 8px;
+      box-shadow: 0 6px 24px rgba(15, 26, 71, 0.28);
+      border-bottom: 1px solid rgba(147, 197, 253, 0.18);
+      position: relative; z-index: 50;
+    }
+    .tb-zone { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+
+    .brand-lockup {
+      display: flex; align-items: center; gap: 9px;
+      padding-right: 11px; margin-right: 2px;
+      border-right: 1px solid rgba(255,255,255,0.18);
+    }
+    .brand-logo-wrap {
+      width: 44px; height: 44px; border-radius: 12px;
+      background: #FFFFFF; padding: 0; overflow: hidden;
+      box-shadow: 0 6px 18px rgba(0,0,0,0.32), 0 0 0 2px rgba(255, 255, 255, 0.88);
+      display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+    }
+    .brand-logo-wrap img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .brand-stack { display: flex; flex-direction: column; gap: 2px; line-height: 1.08; }
+    .brand-name { font-family: 'Nunito', sans-serif; font-weight: 900; font-size: 18px; color: #fff; white-space: nowrap; }
+    .brand-name span { color: #93C5FD; }
+    .brand-sub { font-family: 'JetBrains Mono', monospace; font-size: 9.5px; font-weight: 800; letter-spacing: 0.9px; white-space: nowrap; }
+    .brand-sub .c-code { color: #60A5FA; }
+    .brand-sub .c-cure { color: #34D399; }
+    .brand-sub .c-care { color: #F472B6; }
+    .brand-sub .c-dot  { color: rgba(255,255,255,0.45); margin: 0 2px; }
+
+    .tb-btn {
+      height: 36px; display: inline-flex; align-items: center; gap: 5px;
+      background: rgba(255,255,255,0.12);
+      border: 1px solid rgba(255,255,255,0.22);
+      color: #F8FAFC; padding: 0 10px; border-radius: 10px;
+      font-size: 12.5px; font-weight: 700; cursor: pointer;
+      transition: background 0.14s ease, transform 0.14s ease; white-space: nowrap;
+    }
+    .tb-btn:hover { background: rgba(255,255,255,0.22); transform: translateY(-1px); }
+    .tb-btn:focus-visible, .tool-btn:focus-visible, .mini-btn:focus-visible, .toggle-pill:focus-visible {
+      outline: 2px solid #93C5FD; outline-offset: 2px;
+    }
+    .tb-btn.icon-only { width: 34px; padding: 0; justify-content: center; }
+    .tb-btn.active { background: #4C6EF5; border-color: #93C5FD; box-shadow: 0 4px 12px rgba(76, 110, 245, 0.4); }
+    .tb-btn.emerald { background: rgba(16, 185, 129, 0.24); border-color: rgba(52, 211, 153, 0.72); color: #ECFDF5; }
+    .tb-btn.danger { background: rgba(239, 68, 68, 0.92); border-color: #FCA5A5; color: #FFFFFF; }
+    .tb-btn.danger:hover { background: #DC2626; }
+    .tb-btn.rec-on { background: #EF4444; border-color: #FECACA; animation: pulseRec 1.2s infinite; }
+
+    @keyframes pulseRec {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.65); }
+      50% { box-shadow: 0 0 0 8px rgba(239, 68, 68, 0); }
+    }
+
+    .tb-pill-group {
+      display: flex; align-items: center; gap: 3px;
+      background: rgba(255,255,255,0.10);
+      border: 1px solid rgba(255,255,255,0.18);
+      padding: 3px 6px; border-radius: 10px; height: 36px;
+    }
+    .tb-pill-group .tb-btn { height: 28px; border: none; background: transparent; padding: 0 6px; }
+    .tb-pill-group .tb-btn.icon-only { width: 26px; padding: 0; }
+    .tb-pill-group .tb-btn:hover { background: rgba(255,255,255,0.16); transform: none; }
+
+    .page-num-box {
+      display: flex; align-items: center; gap: 4px;
+      font-family: 'JetBrains Mono', monospace; font-size: 12px; font-weight: 700; padding: 0 3px; white-space: nowrap;
+    }
+    .page-num-box input {
+      width: 34px; height: 24px; text-align: center;
+      background: rgba(255,255,255,0.18); border: 1px solid rgba(255,255,255,0.24);
+      border-radius: 6px; color: #fff;
+      font-family: 'JetBrains Mono', monospace; font-weight: 700; font-size: 12px; outline: none;
+      -moz-appearance: textfield;
+    }
+    .page-num-box input::-webkit-inner-spin-button,
+    .page-num-box input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+    .zoom-txt { font-family: 'JetBrains Mono', monospace; font-size: 12px; font-weight: 700; min-width: 40px; text-align: center; }
+
+    /* ── WORKSPACE ────────────────────────────────────────────────── */
+    .workspace {
+      height: calc(100vh - var(--topbar-h));
+      display: flex; padding: 10px 12px; gap: 10px; position: relative;
+    }
+
+    /* COMPACT 2-COLUMN ZERO-SCROLL LEFT DOCK */
+    .dock {
+      width: 124px;
+      background: var(--card);
+      border: 1.5px solid var(--border);
+      border-radius: 20px;
+      box-shadow: 0 8px 24px rgba(76, 110, 245, 0.11);
+      padding: 8px 7px;
+      display: flex; flex-direction: column; align-items: center; justify-content: flex-start;
+      gap: 5px;
+      z-index: 30; flex-shrink: 0;
+      overflow: hidden;
+    }
+    .dock-grid { display: grid; grid-template-columns: repeat(2, 52px); gap: 4px; }
+    .tool-btn {
+      width: 52px; height: 40px;
+      border-radius: 11px; border: 1.5px solid transparent;
+      background: #F8FAFF; color: var(--muted);
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      gap: 1px; cursor: pointer; font-size: 9px; font-weight: 700;
+      transition: background 0.12s ease, color 0.12s ease, border-color 0.12s ease;
+    }
+    .tool-btn svg { width: 16px; height: 16px; }
+    .tool-btn:hover { background: #EEF2FF; color: var(--navy); }
+    .tool-btn.active { background: #E0E7FF; border-color: var(--blue); color: var(--navy); box-shadow: 0 3px 10px rgba(76, 110, 245, 0.22); }
+    .tool-btn.active-hl { background: #FEF3C7; border-color: #F59E0B; color: #B45309; }
+    .tool-btn.active-laser { background: #FEE2E2; border-color: #EF4444; color: #B91C1C; }
+    .tool-btn.active-spot { background: #EDE9FE; border-color: #8B5CF6; color: #5B21B6; }
+
+    .dock-sep { width: 92px; height: 1px; background: var(--border); flex-shrink: 0; }
+
+    .swatch-grid { display: grid; grid-template-columns: repeat(3, 22px); gap: 6px; }
+    .swatch {
+      width: 22px; height: 22px; border-radius: 50%;
+      border: 2px solid #fff; box-shadow: 0 0 0 1.5px #CBD5E1;
+      cursor: pointer; transition: transform 0.12s;
+    }
+    .swatch.sel { box-shadow: 0 0 0 2.5px #1A2B6B; transform: scale(1.14); }
+
+    .mini-row { display: flex; gap: 5px; width: 100%; justify-content: center; }
+    .mini-btn {
+      height: 25px; min-width: 28px; padding: 0 8px; border-radius: 8px;
+      border: 1px solid var(--border); background: #F8FAFF;
+      display: inline-flex; align-items: center; justify-content: center;
+      font-size: 11px; font-weight: 800; color: var(--navy); cursor: pointer;
+    }
+    .mini-btn:hover { background: #EEF2FF; }
+    .mini-btn.on { background: var(--navy); color: #fff; border-color: var(--navy); }
+
+    .toggle-grid { display: grid; grid-template-columns: repeat(2, 52px); gap: 5px; }
+    .toggle-pill {
+      width: 52px; height: 34px; border-radius: 10px;
+      border: 1.5px solid var(--border); background: #F8FAFF;
+      font-size: 9px; font-weight: 800; color: var(--muted);
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+      cursor: pointer; line-height: 1.05;
+    }
+    .toggle-pill.on { background: #ECFDF5; border-color: #10B981; color: #065F46; }
+    .toggle-pill.dash-on { background: #EEF2FF; border-color: #4C6EF5; color: #1A2B6B; }
+
+    /* Collapsible Page Thumbnails */
+    .thumbs-pane {
+      width: 156px; background: var(--card); border: 1.5px solid var(--border);
+      border-radius: 20px; box-shadow: 0 8px 24px rgba(76, 110, 245, 0.10);
+      display: flex; flex-direction: column; overflow: hidden; flex-shrink: 0;
+    }
+    .thumbs-pane.hidden { display: none; }
+    .thumbs-head {
+      padding: 10px 13px; background: #F8FAFF; border-bottom: 1px solid var(--border);
+      font-family: 'Nunito', sans-serif; font-weight: 800; font-size: 13px;
+      display: flex; align-items: center; justify-content: space-between;
+    }
+    .thumbs-list { flex: 1; overflow-y: auto; padding: 9px; display: flex; flex-direction: column; gap: 9px; }
+    .thumb-item {
+      border: 2px solid transparent; border-radius: 10px; background: #F8FAFF;
+      padding: 6px; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 4px;
+    }
+    .thumb-item:hover { border-color: #93C5FD; }
+    .thumb-item.active { border-color: var(--blue); background: #EEF2FF; }
+    .thumb-item canvas { width: 100%; border-radius: 6px; box-shadow: 0 2px 8px rgba(0,0,0,0.12); display: block; background: #fff; }
+    .thumb-item span { font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 700; }
+
+    /* Center PDF Scroller — Block layout + margin:auto prevents negative-left flex cropping when zoomed! */
+    .pdf-pane {
+      flex: 1; min-width: 0;
+      background: #DCE4F7; border: 1.5px solid #C8D5F5; border-radius: 20px;
+      overflow: auto; padding: 18px 20px;
+      display: block;
+      position: relative; box-shadow: inset 0 2px 12px rgba(26, 43, 107, 0.08);
+      overscroll-behavior: contain;
+    }
+    .pdf-pane.drag-over { outline: 4px dashed #4C6EF5; background: #E0E7FF; }
+
+    .page-card {
+      position: relative; background: #FFFFFF; border-radius: 8px;
+      box-shadow: 0 12px 32px rgba(26, 43, 107, 0.16);
+      margin: 0 auto 22px auto;
+      contain: layout style;
+    }
+    .page-card:last-child { margin-bottom: 4px; }
+    .page-card canvas.pdf-render { display: block; border-radius: 8px; }
+    .page-card canvas.hl-layer,
+    .page-card canvas.ink-layer,
+    .page-card canvas.live-layer {
+      position: absolute; left: 0; top: 0; width: 100%; height: 100%; border-radius: 8px;
+    }
+    .page-card canvas.hl-layer { pointer-events: none; z-index: 2; mix-blend-mode: multiply; }
+    .page-card canvas.ink-layer { pointer-events: none; z-index: 3; }
+    .page-card canvas.live-layer { z-index: 4; touch-action: none; }
+    .page-card canvas.live-layer.hl-mode { mix-blend-mode: multiply; }
+    .pages-tab-badge {
+      background: rgba(76, 110, 245, 0.36); color: #E0E7FF;
+      border: 1px solid rgba(147, 197, 253, 0.42);
+      font-family: 'JetBrains Mono', monospace; font-size: 10.5px; font-weight: 800;
+      padding: 1px 6px; border-radius: 999px; line-height: 1.35;
+    }
+    .page-placeholder {
+      position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+      color: var(--muted); font-family: 'JetBrains Mono', monospace; font-size: 12px; font-weight: 700;
+      background: linear-gradient(110deg, #f8faff 8%, #eef2ff 18%, #f8faff 33%);
+      border-radius: 8px; pointer-events: none; z-index: 1;
+    }
+    .page-card[data-rendered="1"] .page-placeholder { display: none; }
+
+    /* Right Tutor Sketch Pad (Responsive width) */
+    .sketch-pane {
+      width: clamp(290px, 26vw, 405px);
+      background: #fff; border: 1.5px solid var(--border);
+      border-radius: 20px; box-shadow: 0 10px 28px rgba(76, 110, 245, 0.13);
+      display: flex; flex-direction: column; overflow: hidden; flex-shrink: 0;
+    }
+    .sketch-pane.hidden { display: none; }
+    .sketch-top {
+      padding: 11px 14px; background: linear-gradient(135deg, #EEF2FF 0%, #FFFFFF 100%);
+      border-bottom: 1.5px solid var(--border);
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    }
+    .sketch-brand { display: flex; align-items: center; gap: 10px; }
+    .sketch-brand img { width: 42px; height: 42px; border-radius: 11px; background: #FFFFFF; padding: 0; border: 2px solid #93C5FD; box-shadow: 0 4px 12px rgba(26, 43, 107, 0.16); object-fit: cover; display: block; }
+    .sketch-brand b { font-family: 'Nunito', sans-serif; font-weight: 900; font-size: 15.5px; display: block; line-height: 1.1; }
+    .sketch-brand small { font-size: 11px; color: var(--blue); font-weight: 700; }
+
+    .sketch-stamps {
+      padding: 6px 8px; background: #F8FAFF; border-bottom: 1px solid var(--border);
+      display: flex; gap: 4px; flex-wrap: nowrap; align-items: center; overflow-x: auto; scrollbar-width: none;
+    }
+    .stamp-btn {
+      height: 28px; display: inline-flex; align-items: center; gap: 3px; white-space: nowrap;
+      padding: 0 7px; border-radius: 8px; border: 1px solid #CBD5E1; background: #fff;
+      font-size: 10.5px; font-weight: 700; color: var(--navy); cursor: pointer; flex-shrink: 0;
+    }
+    .stamp-btn:hover { background: #E0E7FF; border-color: var(--blue); }
+    .stamp-btn.active { background: var(--blue); border-color: var(--blue); color: #fff; box-shadow: 0 2px 8px rgba(76, 110, 245, 0.3); }
+    .stamp-btn.clear-b { margin-left: auto; background: #FEE2E2; border-color: #FCA5A5; color: #B91C1C; }
+
+    .sketch-board-wrap {
+      flex: 1; position: relative;
+      background-image: radial-gradient(#CBD5E1 1.3px, transparent 1.3px);
+      background-size: 20px 20px; background-color: #FCFDFE; overflow: hidden;
+    }
+    .sketch-board-wrap canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+    #sketchHl { pointer-events: none; z-index: 2; mix-blend-mode: multiply; }
+    #sketchInk { pointer-events: none; z-index: 3; }
+    #sketchLive { touch-action: none; z-index: 4; }
+    #sketchLive.hl-mode { mix-blend-mode: multiply; }
+
+    /* GLOBAL COMPOSITOR-ONLY ALWAYS-VISIBLE CURSOR / LASER INDICATOR */
+    #cursorIndicator {
+      position: fixed; left: 0; top: 0;
+      pointer-events: none; z-index: 9999;
+      will-change: transform;
+      display: none;
+    }
+
+    /* Clean Mode Floating Restore Pill */
+    #cleanExitPill {
+      position: fixed; left: 16px; bottom: 16px; z-index: 95;
+      background: rgba(16, 27, 77, 0.92); color: #fff;
+      border: 1px solid rgba(147, 197, 253, 0.45);
+      border-radius: 999px; padding: 7px 14px;
+      font-size: 12px; font-weight: 700; cursor: pointer;
+      display: none; align-items: center; gap: 6px;
+      box-shadow: 0 8px 22px rgba(15, 26, 71, 0.35);
+    }
+    body.clean-mode #cleanExitPill { display: inline-flex; }
+    body.clean-mode .dock, body.clean-mode .thumbs-pane { display: none; }
+
+    /* Webcam Face Bubble */
+    #webcamPip {
+      position: fixed; right: 24px; bottom: 24px;
+      width: 146px; height: 146px; border-radius: 50%;
+      object-fit: cover; border: 4px solid #4C6EF5;
+      box-shadow: 0 12px 32px rgba(15, 26, 71, 0.35);
+      z-index: 80; display: none; cursor: move;
+    }
+
+    /* Countdown Overlay */
+    #countdownOverlay {
+      position: fixed; inset: 0; background: rgba(15, 26, 71, 0.72);
+      display: none; align-items: center; justify-content: center;
+      z-index: 200; color: #fff; font-family: 'Nunito', sans-serif;
+      font-weight: 900; font-size: 130px;
+    }
+    #countdownOverlay.open { display: flex; }
+
+    /* Floating inline text editor */
+    #floatingTextInput {
+      position: fixed; display: none; z-index: 95;
+      min-width: 190px; max-width: 440px;
+      background: rgba(255,255,255,0.98);
+      border: 2px solid #4C6EF5; border-radius: 10px;
+      padding: 6px 10px; box-shadow: 0 10px 26px rgba(26,43,107,0.25);
+      outline: none; resize: none; overflow: hidden; line-height: 1.2;
+    }
+
+    /* Modals — tuned padding so all 6 rows fit comfortably without cut-off on 600px screens */
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(15, 23, 62, 0.56);
+      backdrop-filter: blur(4px); display: none; align-items: center; justify-content: center; z-index: 120;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal-card {
+      width: 720px; max-width: 94vw; max-height: 92vh; background: #fff; border-radius: 20px; padding: 14px 18px;
+      box-shadow: 0 24px 60px rgba(15, 23, 62, 0.35);
+      display: flex; flex-direction: column; gap: 9px; overflow-y: auto; overflow-x: hidden;
+    }
+    .modal-head { display: flex; align-items: center; justify-content: space-between; }
+    .modal-head h3 { font-family: 'Nunito', sans-serif; font-weight: 900; font-size: 18px; display: flex; align-items: center; gap: 9px; }
+
+    .tabs-bar { display: flex; gap: 6px; border-bottom: 1.5px solid var(--border); padding-bottom: 7px; flex-wrap: wrap; }
+    .tab-btn {
+      padding: 5px 12px; border-radius: 9px; border: 1.5px solid transparent;
+      background: #F8FAFF; color: var(--muted); font-weight: 700; font-size: 12px; cursor: pointer;
+    }
+    .tab-btn.active { background: #E0E7FF; border-color: var(--blue); color: var(--navy); }
+    .tab-panel { display: none; flex-direction: column; gap: 5px; }
+    .tab-panel.active { display: flex; }
+
+    .setting-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      background: #F8FAFF; border: 1px solid var(--border); border-radius: 10px; padding: 6px 11px;
+    }
+    .setting-row label b { display: block; font-size: 12.5px; color: var(--navy); line-height: 1.15; }
+    .setting-row label small { font-size: 10.8px; color: var(--muted); line-height: 1.15; }
+    .setting-row input[type="text"], .setting-row select {
+      padding: 7px 10px; border-radius: 8px; border: 1.5px solid #CBD5E1; font-size: 12.5px; outline: none; background: #fff; color: var(--navy);
+    }
+
+    .rec-item {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+      padding: 10px 12px; border-radius: 11px; border: 1.5px solid var(--border); background: #F8FAFF;
+    }
+    .rec-meta { flex: 1 1 200px; min-width: 0; }
+    .rec-meta b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: var(--navy); }
+    .pdf-lib-item > div:first-child { flex: 1 1 220px; min-width: 0; word-break: break-word; }
+    .rec-actions { display: flex; gap: 6px; flex-shrink: 0; flex-wrap: wrap; justify-content: flex-end; }
+    .btn-primary { background: var(--blue); color: #fff; border: none; padding: 6px 11px; border-radius: 9px; font-weight: 700; font-size: 12px; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+    .btn-ghost { background: #E2E8F0; color: var(--navy); border: none; padding: 6px 11px; border-radius: 9px; font-weight: 700; font-size: 12px; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+    .btn-red { background: #FEE2E2; color: #B91C1C; border: 1px solid #FCA5A5; padding: 6px 10px; border-radius: 9px; font-weight: 700; font-size: 12px; cursor: pointer; white-space: nowrap; }
+
+    #recPlayer { width: 100%; border-radius: 12px; background: #0F1A47; display: none; max-height: 240px; }
+
+    .pdf-lib-list { display: flex; flex-direction: column; gap: 8px; }
+    .pdf-lib-item {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      padding: 10px 12px; border-radius: 11px; border: 1.5px solid var(--border); background: #F8FAFF; cursor: pointer;
+    }
+    .pdf-lib-item:hover { border-color: var(--blue); background: #EEF2FF; }
+
+    .shortcut-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
+    .sc-row { display: flex; align-items: center; justify-content: space-between; background: #F8FAFF; border: 1px solid var(--border); border-radius: 9px; padding: 6px 10px; font-size: 12px; }
+    .sc-key { background: var(--navy); color: #fff; font-family: 'JetBrains Mono', monospace; font-size: 10.5px; font-weight: 700; padding: 2px 7px; border-radius: 6px; }
+
+    /* High-contrast centered bottom toast */
+    #toast {
+      position: fixed; left: 50%; bottom: 18px;
+      background: #0F1A47; color: #FFFFFF; padding: 9px 18px;
+      border-radius: 999px; border: 1.5px solid #4C6EF5;
+      box-shadow: 0 12px 30px rgba(15, 23, 62, 0.36);
+      font-size: 13px; font-weight: 700;
+      display: inline-flex; align-items: center; gap: 8px;
+      opacity: 0; transform: translate(-50%, 10px);
+      pointer-events: none; transition: opacity 0.16s ease, transform 0.16s ease; z-index: 150;
+    }
+    #toast::before {
+      content: ""; width: 8px; height: 8px; border-radius: 50%; background: #10B981; flex-shrink: 0;
+    }
+    #toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+    /* ── RESPONSIVE WINDOWS 125% DPI / COMPACT LAPTOP SUPPORT (960px–1460px, height <= 600px) ── */
+    @media (max-width: 1460px) {
+      :root { --topbar-h: 58px; }
+      .topbar { padding: 0 10px; gap: 5px; }
+      .tb-zone { gap: 4px; }
+      .brand-lockup { padding-right: 6px; gap: 7px; }
+      .brand-logo-wrap { width: 38px; height: 38px; border-radius: 10px; }
+      .brand-name { font-size: 15.5px; }
+      .brand-sub { font-size: 8.5px; letter-spacing: 0.6px; }
+      .tb-btn { height: 32px; padding: 0 7px; font-size: 11.5px; gap: 4px; border-radius: 8px; }
+      .tb-btn svg { width: 14px; height: 14px; }
+      .tb-pill-group { height: 32px; padding: 2px 4px; gap: 2px; border-radius: 8px; }
+      .tb-pill-group .tb-btn { height: 26px; padding: 0 4px; }
+      .tb-pill-group .tb-btn.icon-only { width: 22px; }
+      .page-num-box { font-size: 11px; gap: 3px; }
+      .page-num-box input { width: 28px; height: 22px; font-size: 11px; }
+      .zoom-txt { font-size: 11px; min-width: 34px; }
+    }
+    @media (max-width: 1240px) {
+      .tb-hide-md, .tb-hide-sm { display: none; }
+    }
+    @media (max-width: 1160px) {
+      .brand-sub { display: none; }
+      .brand-name { font-size: 15px; }
+      .tb-btn { padding: 0 6px; font-size: 11px; }
+    }
+    @media (max-width: 1020px) {
+      .topbar { padding: 0 6px; gap: 3px; }
+      .brand-lockup { padding-right: 3px; gap: 5px; }
+      .brand-logo-wrap { width: 32px; height: 32px; border-radius: 9px; }
+      .brand-name { font-size: 13px; }
+      .tb-btn { height: 28px; padding: 0 4px; font-size: 10.5px; gap: 2px; }
+      .tb-pill-group { height: 28px; padding: 2px 3px; }
+      .tb-pill-group .tb-btn { height: 22px; padding: 0 3px; }
+      .zoom-txt { min-width: 28px; font-size: 10px; }
+    }
+    @media (max-height: 600px) {
+      .workspace { padding: 7px 10px; gap: 8px; }
+      .dock { width: 116px; padding: 5px 5px; gap: 3px; border-radius: 16px; }
+      .dock-grid { grid-template-columns: repeat(2, 50px); gap: 3px; }
+      .tool-btn { width: 50px; height: 33px; font-size: 8.5px; gap: 1px; border-radius: 9px; }
+      .tool-btn svg { width: 14px; height: 14px; }
+      .dock-sep { width: 84px; }
+      .swatch-grid { grid-template-columns: repeat(3, 20px); gap: 5px; }
+      .swatch { width: 20px; height: 20px; }
+      .mini-btn { height: 22px; min-width: 26px; font-size: 10px; }
+      .toggle-grid { grid-template-columns: repeat(2, 50px); gap: 4px; }
+      .toggle-pill { width: 50px; height: 28px; font-size: 8.5px; }
+    }
+
+    /* PWA Install CTA, Fullscreen & Sketch Pad Grid Modes */
+    .tb-btn.install-cta {
+      background: linear-gradient(135deg, #10B981, #059669);
+      border-color: rgba(167, 243, 208, 0.55);
+      color: #FFFFFF;
+    }
+    .tb-btn.install-cta:hover { background: linear-gradient(135deg, #059669, #047857); }
+    .pg-nav-btn {
+      width: 20px; height: 22px; padding: 0; border-radius: 6px; border: none;
+      background: rgba(255,255,255,0.12); color: #E2E8F0; cursor: pointer;
+      display: inline-flex; align-items: center; justify-content: center;
+      transition: background 0.14s ease;
+    }
+    .pg-nav-btn:hover { background: rgba(255,255,255,0.26); color: #fff; }
+    .sketch-board-wrap.board-ruled {
+      background-color: #FFFFFF;
+      background-image: linear-gradient(to bottom, transparent 27px, #DCE6FA 28px);
+      background-size: 100% 28px;
+    }
+    .sketch-board-wrap.board-plain {
+      background-color: #FFFFFF;
+      background-image: none;
+    }
+    .sketch-mini-act {
+      padding: 4px 8px; font-size: 11px; font-weight: 700;
+      border-radius: 7px; border: 1px solid #CBD5E1;
+      background: #F8FAFF; color: var(--navy); cursor: pointer;
+      display: inline-flex; align-items: center; gap: 4px; white-space: nowrap;
+    }
+    .sketch-mini-act:hover { border-color: var(--blue); background: #EEF2FF; }
+
+    /* Non-blocking Desktop Web App Install Banner */
+    #installBanner {
+      position: fixed; left: 16px; bottom: 16px; z-index: 140;
+      width: min(350px, calc(100vw - 32px));
+      background: #FFFFFF; border: 1.5px solid #4C6EF5;
+      border-radius: 16px; padding: 12px 14px;
+      box-shadow: 0 18px 40px rgba(15, 26, 71, 0.28);
+      display: none; align-items: center; gap: 11px;
+      animation: slideUpPop 0.2s ease;
+    }
+    #installBanner.open { display: flex; }
+    @keyframes slideUpPop { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+    #installBanner img { width: 42px; height: 42px; border-radius: 10px; flex-shrink: 0; }
+    .ib-copy { flex: 1; min-width: 0; }
+    .ib-copy b { display: block; font-size: 13px; color: var(--navy); font-family: 'Nunito', sans-serif; }
+    .ib-copy small { display: block; font-size: 11px; color: var(--muted); line-height: 1.3; margin-top: 2px; }
+    .ib-btns { display: flex; gap: 6px; margin-top: 8px; }
+    @media all and (display-mode: standalone), all and (display-mode: fullscreen) {
+      #installBanner, #btnInstallApp { display: none !important; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- CLEAN RESPONSIVE HEADER -->
+  <header class="topbar">
+    <div class="tb-zone">
+      <div class="brand-lockup">
+        <div class="brand-logo-wrap"><img src="logo.png?v=6" alt="PharmaCode" /></div>
+        <div class="brand-stack">
+          <span class="brand-name">Pharma<span>Code</span> Studio</span>
+          <span class="brand-sub"><span class="c-code">CODE</span><span class="c-dot">•</span><span class="c-cure">CURE</span><span class="c-dot">•</span><span class="c-care">CARE</span></span>
+        </div>
+      </div>
+
+      <label class="tb-btn emerald" title="Open any PDF from your computer (Ctrl+O)">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg>
+        <span>Open<span class="tb-hide-sm"> PDF</span></span>
+        <input type="file" id="fileInput" accept="application/pdf" hidden />
+      </label>
+
+      <button class="tb-btn" id="btnLibrary" title="PDF Library & Google Drive Link">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></svg>
+        <span>Library</span>
+      </button>
+    </div>
+
+    <div class="tb-zone">
+      <button class="tb-btn" id="btnThumbs" title="Toggle Page Thumbnails">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/></svg>
+        <span class="tb-hide-md">Pages</span>
+        <span class="pages-tab-badge" id="hdrPageBadge">P.1</span>
+      </button>
+
+      <div class="tb-pill-group">
+        <button class="pg-nav-btn" id="btnPrevPage" title="Previous Page (ArrowLeft / PgUp)" aria-label="Previous Page">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
+        </button>
+        <div class="page-num-box">Pg <input type="number" id="pageInput" min="1" value="1" /> / <span id="pageTotal">1</span></div>
+        <button class="pg-nav-btn" id="btnNextPage" title="Next Page (ArrowRight / PgDn)" aria-label="Next Page">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+        </button>
+        <button class="tb-btn icon-only" id="btnZoomOut" title="Zoom Out (Ctrl+Wheel)">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M5 12h14"/></svg>
+        </button>
+        <span class="zoom-txt" id="zoomLabel">115%</span>
+        <button class="tb-btn icon-only" id="btnZoomIn" title="Zoom In (Ctrl+Wheel)">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
+        </button>
+        <button class="tb-btn" id="btnFitWidth" title="Fit PDF width to screen">Fit</button>
+      </div>
+    </div>
+
+    <div class="tb-zone">
+      <button class="tb-btn" id="btnToggleInk" title="Hide or show all annotations (X)">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+        <span>Hide<span class="tb-hide-sm"> Ink</span></span>
+      </button>
+
+      <button class="tb-btn danger" id="btnClearPage" title="Clear current page in 1 click (C)">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21"/><path d="M22 21H7"/><path d="m5 11 9 9"/></svg>
+        <span>Clear<span class="tb-hide-sm"> Page</span></span>
+      </button>
+
+      <button class="tb-btn active" id="btnToggleBoard" title="Show or Hide Tutor Sketch Pad">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M15 3v18"/></svg>
+        <span>Board</span>
+      </button>
+
+      <button class="tb-btn" id="btnPauseRec" style="display:none;" title="Pause or Resume Recording">Pause</button>
+      <button class="tb-btn" id="btnRecord" title="Record Full HD 1080p Lecture">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="12" r="7"/></svg>
+        <span>Record<span class="tb-hide-sm"> HD</span></span>
+      </button>
+
+      <button class="tb-btn icon-only" id="btnFullscreen" title="Fullscreen Mode (F)" aria-label="Toggle Fullscreen">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
+      </button>
+
+      <button class="tb-btn install-cta" id="btnInstallApp" title="Install PharmaCode Studio as PC Desktop App">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        <span class="tb-hide-md">App</span>
+      </button>
+
+      <button class="tb-btn" id="btnSettings" title="Settings, Previous Recordings, Drive Link & Tools">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
+        <span class="tb-hide-sm">Settings</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- WORKSPACE -->
+  <main class="workspace">
+    <!-- ZERO-SCROLL 2-COLUMN LEFT DOCK -->
+    <aside class="dock" id="toolDock">
+      <div class="dock-grid">
+        <button class="tool-btn" data-tool="move" title="Move & Resize Shapes, Text & Diagrams (M)">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="5 9 2 12 5 15"/><polyline points="9 5 12 2 15 5"/><polyline points="15 19 12 22 9 19"/><polyline points="19 9 22 12 19 15"/><line x1="2" y1="12" x2="22" y2="12"/><line x1="12" y1="2" x2="12" y2="22"/></svg>
+          <span>Move</span>
+        </button>
+
+        <button class="tool-btn" data-tool="pan" title="Scroll / Drag Hand (V or hold Space+Drag)">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 11V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2"/><path d="M14 10V4a2 2 0 0 0-2-2a2 2 0 0 0-2 2v2"/><path d="M10 10.5V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/></svg>
+          <span>Scroll</span>
+        </button>
+
+        <button class="tool-btn active" data-tool="smartPen" title="Smart Pen: auto-fixes Circle, Square, Triangle, Diamond, Line & Check (P)">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/></svg>
+          <span>Smart</span>
+        </button>
+
+        <button class="tool-btn" data-tool="writePen" title="Write Pen: Perfect-Freehand mouse ink (W)">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/><path d="m15 5 4 4"/></svg>
+          <span>Write</span>
+        </button>
+
+        <button class="tool-btn" data-tool="highlighter" title="Vibrant Neon Highlighter (H)">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 11-6 6v3h9l3-3"/><path d="m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4"/></svg>
+          <span>Highlight</span>
+        </button>
+
+        <button class="tool-btn" data-tool="arrow" title="Arrow Tool (A)">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7"/><path d="M7 7h10v10"/></svg>
+          <span>Arrow</span>
+        </button>
+
+        <button class="tool-btn" data-tool="text" title="Click & Type Note (T)">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 7 4 4 20 4 20 7"/><line x1="9" x2="15" y1="20" y2="20"/><line x1="12" x2="12" y1="4" y2="20"/></svg>
+          <span>Type</span>
+        </button>
+
+        <button class="tool-btn" data-tool="laser" title="Laser Pointer (L)">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3"/><path d="M12 19v3"/><path d="M2 12h3"/><path d="M19 12h3"/></svg>
+          <span>Laser</span>
+        </button>
+
+        <button class="tool-btn" data-tool="spotlight" title="Focus Spotlight Beam (S)">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/></svg>
+          <span>Spotlight</span>
+        </button>
+
+        <button class="tool-btn" data-tool="eraser" title="Eraser (E)">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21"/><path d="M22 21H7"/></svg>
+          <span>Eraser</span>
+        </button>
+
+        <button class="tool-btn" id="btnDupSel" title="Duplicate Selected Shape (Ctrl+D)">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
+          <span>Copy</span>
+        </button>
+
+        <button class="tool-btn" id="btnQuickExport" title="Export Current Page PNG">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
+          <span>Save PNG</span>
+        </button>
+      </div>
+
+      <div class="dock-sep"></div>
+
+      <div class="mini-row">
+        <button class="mini-btn" id="btnUndo" title="Undo (Ctrl+Z)">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/></svg>
+        </button>
+        <button class="mini-btn" id="btnRedo" title="Redo (Ctrl+Y)">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M21 7v6h-6"/><path d="M3 17a9 9 0 0 1 9-9 9 9 0 0 1 6 2.3l3 2.7"/></svg>
+        </button>
+      </div>
+
+      <div class="dock-sep"></div>
+
+      <div class="swatch-grid" id="swatchGrid">
+        <div class="swatch sel" data-color="#EF4444" style="background:#EF4444" title="Red"></div>
+        <div class="swatch" data-color="#4C6EF5" style="background:#4C6EF5" title="Blue"></div>
+        <div class="swatch" data-color="#1A2B6B" style="background:#1A2B6B" title="Navy"></div>
+        <div class="swatch" data-color="#10B981" style="background:#10B981" title="Emerald"></div>
+        <div class="swatch" data-color="#F59E0B" style="background:#F59E0B" title="Amber"></div>
+        <div class="swatch" data-color="#EC4899" style="background:#EC4899" title="Pink"></div>
+      </div>
+
+      <div class="dock-sep"></div>
+
+      <div class="mini-row" id="sizeRow">
+        <button class="mini-btn" data-size="2.5">S</button>
+        <button class="mini-btn on" data-size="4">M</button>
+        <button class="mini-btn" data-size="7">L</button>
+      </div>
+
+      <div class="toggle-grid">
+        <button class="toggle-pill on" id="btnMagicFix" title="Auto-fix Circle, Square, Triangle, Line">
+          <span>Fix: ON</span>
+        </button>
+        <button class="toggle-pill" id="btnDashed" title="Dashed Stroke Mode">
+          <span>Solid</span>
+        </button>
+      </div>
+    </aside>
+
+    <!-- Page Thumbnails Sidebar -->
+    <aside class="thumbs-pane hidden" id="thumbsPane">
+      <div class="thumbs-head">
+        <span>Pages</span>
+        <span id="thumbsCount" style="font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--blue);">0</span>
+      </div>
+      <div class="thumbs-list" id="thumbsList"></div>
+    </aside>
+
+    <!-- Center PDF Viewport -->
+    <section class="pdf-pane" id="pdfPane"></section>
+
+    <!-- Right Tutor Sketch Pad -->
+    <aside class="sketch-pane" id="sketchPane">
+      <div class="sketch-top">
+        <div class="sketch-brand">
+          <img src="logo.png?v=6" alt="PharmaCode" />
+          <div>
+            <b>Tutor Sketch Pad</b>
+            <small>Auto-Shape &amp; Calligraphy Ink</small>
+          </div>
+        </div>
+        <div style="display:flex;gap:4px;align-items:center;">
+          <button class="sketch-mini-act" id="btnBoardBg" title="Cycle Board Grid: Dots / Ruled / Plain">Dots</button>
+          <button class="sketch-mini-act" id="btnExportBoard" title="Export Sketch Board as PNG">PNG</button>
+        </div>
+      </div>
+      <div class="sketch-stamps">
+        <button class="stamp-btn" id="stampVenn">3-Venn</button>
+        <button class="stamp-btn" id="stampBox">Flow Box</button>
+        <button class="stamp-btn" id="stampTable">Table</button>
+        <button class="stamp-btn clear-b" id="btnClearBoard" title="Clear Sketch Board (B)">Clear</button>
+      </div>
+      <div class="sketch-board-wrap" id="sketchWrap">
+        <canvas id="sketchHl"></canvas>
+        <canvas id="sketchInk"></canvas>
+        <canvas id="sketchLive"></canvas>
+      </div>
+    </aside>
+  </main>
+
+  <button id="cleanExitPill" title="Exit Clean Mode (Tab)">Show Tools (Tab)</button>
+
+  <!-- GLOBAL ALWAYS-VISIBLE CURSOR / LASER RING -->
+  <div id="cursorIndicator"></div>
+
+  <!-- OPTIONAL WEBCAM BUBBLE -->
+  <video id="webcamPip" autoplay muted playsinline></video>
+
+  <!-- COUNTDOWN OVERLAY -->
+  <div id="countdownOverlay">3</div>
+
+  <textarea id="floatingTextInput" rows="1" placeholder="Type & press Enter..."></textarea>
+
+  <!-- PDF LIBRARY & DRIVE MODAL -->
+  <div class="modal-backdrop" id="libraryModal">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3>PDF Library &amp; Google Drive</h3>
+        <button class="btn-ghost" id="btnCloseLibrary">Close</button>
+      </div>
+      <div class="setting-row">
+        <label><b>Google Drive PDF Link</b><small>Paste any public Drive file URL</small></label>
+        <div style="display:flex;gap:8px;flex:1;max-width:340px;">
+          <input type="text" id="driveUrlInput" style="flex:1;" placeholder="https://drive.google.com/file/d/..." />
+          <button class="btn-primary" id="btnLoadDrive">Load</button>
+        </div>
+      </div>
+      <div id="driveStatusMsg" style="font-size:12px;color:#EF4444;display:none;"></div>
+      <div class="pdf-lib-list" id="pdfLibList"></div>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;">
+        <span style="font-size:12px;color:var(--muted);">Tip: Drag &amp; drop any PDF file onto the canvas.</span>
+        <button class="btn-primary" id="btnLibOpenLocal">Browse Computer PDF</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- SETTINGS & RECORDINGS HUB MODAL -->
+  <div class="modal-backdrop" id="settingsModal">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3>Studio Settings &amp; Recordings</h3>
+        <button class="btn-ghost" id="btnCloseSettings">Close</button>
+      </div>
+
+      <div class="tabs-bar">
+        <button class="tab-btn active" data-tab="tabRecordings">Recordings Vault</button>
+        <button class="tab-btn" data-tab="tabRecConfig">Full HD Recording</button>
+        <button class="tab-btn" data-tab="tabStudioTools">Drawing &amp; PDF</button>
+        <button class="tab-btn" data-tab="tabShortcuts">Shortcuts</button>
+      </div>
+
+      <!-- TAB 1: RECORDINGS VAULT -->
+      <div class="tab-panel active" id="tabRecordings">
+        <video id="recPlayer" controls playsinline preload="metadata"></video>
+        <div id="recordingsList" style="display:flex;flex-direction:column;gap:8px;"></div>
+      </div>
+
+      <!-- TAB 2: RECORDING SETTINGS -->
+      <div class="tab-panel" id="tabRecConfig">
+        <div class="setting-row">
+          <label><b>Video Resolution</b><small>Record crisp 1920x1080 Full HD or 720p</small></label>
+          <select id="cfgRes">
+            <option value="1080p" selected>Full HD 1080p (1920x1080)</option>
+            <option value="720p">HD 720p (1280x720)</option>
+          </select>
+        </div>
+        <div class="setting-row">
+          <label><b>Frame Rate &amp; Bitrate</b><small>Smooth cursor &amp; ink capture</small></label>
+          <select id="cfgFps">
+            <option value="30" selected>30 fps (8 Mbps)</option>
+            <option value="60">60 fps (12 Mbps)</option>
+          </select>
+        </div>
+        <div class="setting-row">
+          <label><b>Auto-Convert to MP4</b><small>Uses local FFmpeg after recording stops</small></label>
+          <button class="btn-primary" id="cfgAutoMp4">ON</button>
+        </div>
+        <div class="setting-row">
+          <label><b>3-2-1 Countdown Before Recording</b><small>Gives 3 seconds to prepare</small></label>
+          <button class="btn-primary" id="cfgCountdown">ON</button>
+        </div>
+        <div class="setting-row">
+          <label><b>Microphone Audio</b><small>Capture voice + live RNNoise preview</small></label>
+          <div style="display:flex;align-items:center;gap:6px;">
+            <span id="micTestStatus" style="font-size:11px;font-weight:700;color:#10B981;display:none;"></span>
+            <button class="btn-ghost" id="btnTestMic" title="Test live Noise Cancellation & Echo Removal">Test ANC</button>
+            <button class="btn-primary" id="cfgMic">ON</button>
+          </div>
+        </div>
+        <div class="setting-row">
+          <label><b>Active Noise Cancellation (RNNoise AI)</b><small>Kills fan, AC, static hiss live + in MP4</small></label>
+          <button class="btn-primary" id="cfgNoiseCancel">ON</button>
+        </div>
+        <div class="setting-row">
+          <label><b>Room Echo &amp; Reverb Removal</b><small>Cuts hollow room reflections &amp; echo tails</small></label>
+          <button class="btn-primary" id="cfgDeEcho">ON</button>
+        </div>
+        <div class="setting-row">
+          <label><b>Tab / System Audio</b><small>Keep OFF for echo-free voice lectures (turn ON for videos)</small></label>
+          <button class="btn-ghost" id="cfgSysAudio">OFF</button>
+        </div>
+        <div class="setting-row">
+          <label><b>Teacher Webcam Bubble (PiP)</b><small>Optional circular camera corner overlay</small></label>
+          <button class="btn-ghost" id="cfgWebcam">OFF</button>
+        </div>
+      </div>
+
+      <!-- TAB 3: STUDIO & PDF SETTINGS -->
+      <div class="tab-panel" id="tabStudioTools">
+        <div class="setting-row">
+          <label><b>Lecture / Export Title</b><small>Used for exported files</small></label>
+          <input type="text" id="lectureTitle" value="BP103T_Unit1_Psychology" />
+        </div>
+        <div class="setting-row">
+          <label><b>PDF Render Smoothness</b><small>Balanced 1.5x (Fast) vs Ultra Crisp 2.0x</small></label>
+          <select id="cfgPdfQuality">
+            <option value="fast" selected>Balanced 1.5x (Ultra Smooth)</option>
+            <option value="crisp">Retina 2.0x (Sharpest Text)</option>
+          </select>
+        </div>
+        <div class="setting-row">
+          <label><b>Perfect-Freehand Mouse Smoothing</b><small>Tapered jitter-free mouse writing</small></label>
+          <button class="btn-primary" id="cfgSmoothInk">ON</button>
+        </div>
+        <div class="setting-row">
+          <label><b>Type Tool Font Style</b><small>Handwritten Caveat vs Bold Nunito</small></label>
+          <button class="btn-primary" id="cfgScriptFont">Script (Caveat)</button>
+        </div>
+        <div class="setting-row">
+          <label><b>Desktop Web App &amp; Fullscreen</b><small>Install on Windows taskbar or enter edge-to-edge mode</small></label>
+          <div style="display:flex;gap:6px;">
+            <button class="btn-primary" id="btnSettingsInstall">Install App</button>
+            <button class="btn-ghost" id="btnSettingsFullscreen">Fullscreen (F)</button>
+          </div>
+        </div>
+        <div class="setting-row">
+          <label><b>Backup / Restore Study Notes</b><small>Export or import PDF &amp; Board annotations (.json)</small></label>
+          <div style="display:flex;gap:6px;">
+            <button class="btn-primary" id="btnExportNotes">Export JSON</button>
+            <button class="btn-ghost" id="btnImportNotes">Import JSON</button>
+            <input type="file" id="notesFileInput" accept=".json,application/json" style="display:none" />
+          </div>
+        </div>
+        <div class="setting-row">
+          <label><b>Clear Everything</b><small>Wipe annotations across all pages &amp; board</small></label>
+          <button class="btn-red" id="btnClearAll">Clear All Pages</button>
+        </div>
+      </div>
+
+      <!-- TAB 4: SHORTCUTS -->
+      <div class="tab-panel" id="tabShortcuts">
+        <div class="shortcut-grid">
+          <div class="sc-row"><span>Smart Pen / Write</span><span class="sc-key">P / W</span></div>
+          <div class="sc-row"><span>Move &amp; Drag Shapes</span><span class="sc-key">M</span></div>
+          <div class="sc-row"><span>Duplicate / Delete</span><span class="sc-key">Ctrl+D / Del</span></div>
+          <div class="sc-row"><span>Smart Highlighter</span><span class="sc-key">H</span></div>
+          <div class="sc-row"><span>Arrow / Scroll Hand</span><span class="sc-key">A / V</span></div>
+          <div class="sc-row"><span>Quick Pan Anywhere</span><span class="sc-key">Space+Drag</span></div>
+          <div class="sc-row"><span>Smooth Zoom</span><span class="sc-key">Ctrl+Wheel</span></div>
+          <div class="sc-row"><span>Click &amp; Type Note</span><span class="sc-key">T</span></div>
+          <div class="sc-row"><span>Laser / Spotlight</span><span class="sc-key">L / S</span></div>
+          <div class="sc-row"><span>Previous / Next Page</span><span class="sc-key">← / →</span></div>
+          <div class="sc-row"><span>Clear Page / Board</span><span class="sc-key">C / B</span></div>
+          <div class="sc-row"><span>Fullscreen / Clean Mode</span><span class="sc-key">F / Tab</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- DESKTOP WEB APP INSTALL PROMPT -->
+  <div id="installBanner" role="dialog" aria-label="Install PharmaCode Studio App">
+    <img src="icons/icon-192.png" alt="PharmaCode Studio" />
+    <div class="ib-copy">
+      <b>Install PharmaCode Studio App</b>
+      <small>Open in its own clean Windows window with fullscreen &amp; offline support.</small>
+      <div class="ib-btns">
+        <button class="btn-primary" id="btnBannerInstall">Install Desktop App</button>
+        <button class="btn-ghost" id="btnBannerDismiss">Later</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast"></div>
+
+  <script src="vendor/perfect-freehand.js"></script>
+  <script src="vendor/pdf.min.js"></script>
+  <script src="smart_ink.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

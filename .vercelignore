@@ -1,0 +1,5 @@
+recordings/
+__pycache__/
+*.py
+*.bat
+.pytest_cache/

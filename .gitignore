@@ -1,0 +1,19 @@
+# Recorded lectures & temporary exports
+recordings/
+
+# Python cache & environment
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.venv/
+venv/
+
+# Vercel local state
+.vercel/
+
+# OS & editor artifacts
+.DS_Store
+Thumbs.db
+desktop.ini
+*.log
