@@ -59,6 +59,8 @@
     recAutoMp4: savedPrefs.recAutoMp4 !== false,
     recCountdown: savedPrefs.recCountdown !== false,
     recMic: savedPrefs.recMic !== false,
+    recMicDevice: savedPrefs.recMicDevice || "auto",
+    recPhoneAudio: savedPrefs.recPhoneAudio !== false,
     recNoiseCancel: savedPrefs.recNoiseCancel !== false,
     recDeEcho: savedPrefs.recDeEcho !== false,
     recSysAudio: savedPrefs.recSysAudio === true,
@@ -85,6 +87,8 @@
         recAutoMp4: state.recAutoMp4,
         recCountdown: state.recCountdown,
         recMic: state.recMic,
+        recMicDevice: state.recMicDevice,
+        recPhoneAudio: state.recPhoneAudio,
         recNoiseCancel: state.recNoiseCancel,
         recDeEcho: state.recDeEcho,
         recSysAudio: state.recSysAudio,
@@ -1781,6 +1785,21 @@
     micBtn.textContent = state.recMic ? "ON" : "OFF";
     micBtn.className = state.recMic ? "btn-primary" : "btn-ghost";
 
+    const paBtn = document.getElementById("cfgPhoneAudio");
+    if (paBtn) {
+      paBtn.textContent = state.recPhoneAudio ? "ON" : "OFF";
+      paBtn.className = state.recPhoneAudio ? "btn-primary" : "btn-ghost";
+    }
+    const qrPaBtn = document.getElementById("btnQrPhoneAudio");
+    if (qrPaBtn) {
+      qrPaBtn.textContent = state.recPhoneAudio ? "ON" : "OFF";
+      qrPaBtn.className = state.recPhoneAudio ? "btn-primary" : "btn-ghost";
+    }
+    const micSel = document.getElementById("cfgMicDevice");
+    if (micSel && Array.from(micSel.options).some((o) => o.value === state.recMicDevice)) {
+      micSel.value = state.recMicDevice;
+    }
+
     const ancBtn = document.getElementById("cfgNoiseCancel");
     if (ancBtn) {
       ancBtn.textContent = state.recNoiseCancel ? "ON" : "OFF";
@@ -1961,6 +1980,66 @@
   document.getElementById("cfgAutoMp4").addEventListener("click", () => { state.recAutoMp4 = !state.recAutoMp4; savePrefs(); syncSettingsUI(); });
   document.getElementById("cfgCountdown").addEventListener("click", () => { state.recCountdown = !state.recCountdown; savePrefs(); syncSettingsUI(); });
   document.getElementById("cfgMic").addEventListener("click", () => { state.recMic = !state.recMic; savePrefs(); syncSettingsUI(); });
+  async function populateMicDevices() {
+    const sel = document.getElementById("cfgMicDevice");
+    if (!sel || !window.PharmaWebcamStudio?.listAudioInputDevices) return;
+    const devs = await PharmaWebcamStudio.listAudioInputDevices();
+    sel.innerHTML = `<option value="auto">Auto (Phone if enabled, else Default)</option><option value="phone">Connected Phone Microphone</option>`;
+    devs.forEach((d, idx) => {
+      const opt = document.createElement("option");
+      opt.value = d.deviceId;
+      opt.textContent = d.label || `Microphone ${idx + 1}`;
+      sel.appendChild(opt);
+    });
+    if (Array.from(sel.options).some((o) => o.value === state.recMicDevice)) {
+      sel.value = state.recMicDevice;
+    } else {
+      sel.value = "auto";
+    }
+  }
+  document.getElementById("cfgMicDevice")?.addEventListener("change", (e) => {
+    state.recMicDevice = e.target.value;
+    savePrefs();
+    syncSettingsUI();
+  });
+  document.getElementById("btnRefreshMics")?.addEventListener("click", async () => {
+    await populateMicDevices();
+    showToast("Microphone list refreshed");
+  });
+  function togglePhoneAudioSetting() {
+    state.recPhoneAudio = !state.recPhoneAudio;
+    savePrefs();
+    syncSettingsUI();
+    showToast(state.recPhoneAudio ? "Phone Camera Mic Audio ON" : "Phone Camera Audio OFF (Using PC/External Mic)");
+  }
+  document.getElementById("cfgPhoneAudio")?.addEventListener("click", togglePhoneAudioSetting);
+  document.getElementById("btnQrPhoneAudio")?.addEventListener("click", togglePhoneAudioSetting);
+
+  async function acquireRecordingMicStream({ autoGain = true } = {}) {
+    const phoneHasAudio = window.PharmaWebcamStudio?.hasPhoneAudio?.();
+    const wantsPhone = state.recMicDevice === "phone" || (state.recMicDevice === "auto" && state.recPhoneAudio && phoneHasAudio);
+    if (wantsPhone && phoneHasAudio) {
+      const ps = PharmaWebcamStudio.getPhoneAudioStream();
+      if (ps) return { stream: ps, source: "phone" };
+    }
+    const audioOpts = {
+      echoCancellation: state.recDeEcho,
+      noiseSuppression: state.recNoiseCancel,
+      autoGainControl: autoGain,
+      channelCount: 1,
+      sampleRate: 48000,
+    };
+    if (state.recMicDevice && state.recMicDevice !== "auto" && state.recMicDevice !== "phone") {
+      audioOpts.deviceId = { exact: state.recMicDevice };
+    }
+    try {
+      const s = await navigator.mediaDevices.getUserMedia({ audio: audioOpts });
+      return { stream: s, source: "local" };
+    } catch (_) {
+      const s = await navigator.mediaDevices.getUserMedia({ audio: true });
+      return { stream: s, source: "local" };
+    }
+  }
   document.getElementById("cfgNoiseCancel").addEventListener("click", () => {
     state.recNoiseCancel = !state.recNoiseCancel; savePrefs(); syncSettingsUI();
     showToast(state.recNoiseCancel ? "RNNoise Active Noise Cancellation ON" : "Active Noise Cancellation OFF");
@@ -2077,9 +2156,8 @@
     statusEl.style.color = "#4C6EF5";
     statusEl.textContent = "Speak into mic (3s)...";
     try {
-      const mic = await navigator.mediaDevices.getUserMedia({
-        audio: { echoCancellation: state.recDeEcho, noiseSuppression: state.recNoiseCancel, autoGainControl: false },
-      });
+      const got = await acquireRecordingMicStream({ autoGain: false });
+      const mic = got.stream;
       const ac = new AudioContext({ sampleRate: 48000 });
       const src = ac.createMediaStreamSource(mic);
       const rawAnalyser = ac.createAnalyser();
@@ -2114,7 +2192,7 @@
       await ac.close();
 
       statusEl.style.color = "#10B981";
-      statusEl.textContent = `${pipe.ancActive ? "RNNoise Active" : "DSP Active"} · ${rDb}→${cDb} dB`;
+      statusEl.textContent = `${pipe.ancActive ? "RNNoise Active" : "DSP Active"} (${got.source === "phone" ? "Phone Mic" : "Mic"}) · ${rDb}→${cDb} dB`;
       showToast("Mic ANC & De-Echo verified!");
     } catch (_) {
       statusEl.style.color = "#EF4444";
@@ -2208,6 +2286,7 @@
     });
     syncCamStudioUI();
     populateCameraDevices();
+    populateMicDevices();
   }
 
   async function toggleWebcamBubble() {
@@ -2346,7 +2425,7 @@
     }
   });
 
-  // Draggable webcam bubble
+  // Draggable webcam bubble (clamped cleanly inside window bounds)
   let dragCam = false, camOx = 0, camOy = 0;
   webcamPip.addEventListener("pointerdown", (e) => {
     dragCam = true;
@@ -2356,8 +2435,13 @@
   });
   webcamPip.addEventListener("pointermove", (e) => {
     if (!dragCam) return;
-    webcamPip.style.left = `${e.clientX - camOx}px`;
-    webcamPip.style.top = `${e.clientY - camOy}px`;
+    const r = webcamPip.getBoundingClientRect();
+    const maxL = Math.max(8, window.innerWidth - r.width - 8);
+    const maxT = Math.max(8, window.innerHeight - r.height - 8);
+    const nx = Math.max(8, Math.min(maxL, e.clientX - camOx));
+    const ny = Math.max(8, Math.min(maxT, e.clientY - camOy));
+    webcamPip.style.left = `${nx}px`;
+    webcamPip.style.top = `${ny}px`;
     webcamPip.style.right = "auto";
     webcamPip.style.bottom = "auto";
   });
@@ -2444,7 +2528,7 @@
         ctx.fillRect(cx, cy, cw, ch);
         ctx.shadowBlur = 0;
 
-        const pdfL = card.querySelector("canvas.pdf-layer");
+        const pdfL = card.querySelector("canvas.pdf-render");
         const hlL = card.querySelector("canvas.hl-layer");
         const inkL = card.querySelector("canvas.ink-layer");
         const liveL = card.querySelector("canvas.live-layer");
@@ -2528,14 +2612,15 @@
         ctx.restore();
       }
 
-      // 3. Teacher Webcam Bubble (with AI blur/scenery & pro face filters)
+      // 3. Teacher Webcam Bubble (clamped cleanly inside recording frame so it never clips)
       const camSpec = window.PharmaWebcamStudio?.getBubbleDrawSpec?.();
       if (camSpec && camSpec.rect.width > 10) {
         const br = camSpec.rect;
-        const bx = mapX(br.left);
-        const by = mapY(br.top);
+        const margin = 18 * scale;
         const bw = br.width * scale;
         const bh = br.height * scale;
+        const bx = Math.max(margin, Math.min(targetW - bw - margin, mapX(br.left)));
+        const by = Math.max(margin, Math.min(targetH - bh - margin, mapY(br.top)));
         const radius = camSpec.shape === "circle" ? Math.min(bw, bh) / 2 : 22 * scale;
 
         ctx.save();
@@ -2697,15 +2782,8 @@
 
       if (state.recMic) {
         try {
-          const micStream = await navigator.mediaDevices.getUserMedia({
-            audio: {
-              echoCancellation: state.recDeEcho,
-              noiseSuppression: state.recNoiseCancel,
-              autoGainControl: true,
-              channelCount: 1,
-              sampleRate: 48000,
-            },
-          });
+          const got = await acquireRecordingMicStream({ autoGain: true });
+          const micStream = got.stream;
           state.recStreams.push(micStream);
           const ac = new AudioContext({ sampleRate: 48000 });
           state.recAudioCtx = ac;

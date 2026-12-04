@@ -61,7 +61,7 @@
       background: rgba(255,255,255,0.08); color: #fff; font-weight: 700; text-align: center;
     }
     .controls {
-      display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px;
+      display: grid; grid-template-columns: repeat(5, 1fr); gap: 7px;
     }
     button {
       border: none; border-radius: 12px; padding: 12px 8px; font-weight: 700; font-size: 12px;
@@ -102,6 +102,7 @@
 
     <div class="controls">
       <button id="btnFlip">Flip Cam</button>
+      <button id="btnMic" class="active">Mic ON</button>
       <button id="btnQuality">720p HD</button>
       <button id="btnTorch">Flash Off</button>
       <button class="danger" id="btnDisconnect">Stop</button>
@@ -119,6 +120,7 @@
       const startOverlay = document.getElementById("startOverlay");
       const btnStart = document.getElementById("btnStart");
       const btnFlip = document.getElementById("btnFlip");
+      const btnMic = document.getElementById("btnMic");
       const btnQuality = document.getElementById("btnQuality");
       const btnTorch = document.getElementById("btnTorch");
       const btnDisconnect = document.getElementById("btnDisconnect");
@@ -128,6 +130,7 @@
       roomLabel.textContent = roomId ? `Room: ${roomId}` : "Enter Room ID";
 
       let facing = "user";
+      let micEnabled = true;
       let hd1080 = false;
       let torchOn = false;
       let stream = null;
@@ -151,15 +154,31 @@
         if (stream) stream.getTracks().forEach((t) => t.stop());
         const w = hd1080 ? 1920 : 1280;
         const h = hd1080 ? 1080 : 720;
-        stream = await navigator.mediaDevices.getUserMedia({
-          video: {
-            facingMode: { ideal: facing },
-            width: { ideal: w },
-            height: { ideal: h },
-            frameRate: { ideal: 30 },
-          },
-          audio: false,
-        });
+        const vOpts = {
+          facingMode: { ideal: facing },
+          width: { ideal: w },
+          height: { ideal: h },
+          frameRate: { ideal: 30 },
+        };
+        try {
+          stream = await navigator.mediaDevices.getUserMedia({
+            video: vOpts,
+            audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+          });
+        } catch (_) {
+          // Fallback to video-only if mic is denied or unavailable
+          stream = await navigator.mediaDevices.getUserMedia({ video: vOpts, audio: false });
+          micEnabled = false;
+        }
+        const aTrack = stream.getAudioTracks()[0];
+        if (aTrack) {
+          aTrack.enabled = micEnabled;
+          btnMic.textContent = micEnabled ? "Mic ON" : "Mic OFF";
+          btnMic.classList.toggle("active", micEnabled);
+        } else {
+          btnMic.textContent = "No Mic";
+          btnMic.classList.remove("active");
+        }
         preview.srcObject = stream;
         preview.classList.toggle("unmirrored", facing === "environment");
         torchOn = false;
@@ -228,12 +247,29 @@
         facing = facing === "user" ? "environment" : "user";
         await openCamera();
         if (currentCall && currentCall.peerConnection) {
-          const newTrack = stream.getVideoTracks()[0];
-          const sender = currentCall.peerConnection.getSenders().find((s) => s.track && s.track.kind === "video");
-          if (sender && newTrack) await sender.replaceTrack(newTrack);
+          const newV = stream.getVideoTracks()[0];
+          const vSender = currentCall.peerConnection.getSenders().find((s) => s.track && s.track.kind === "video");
+          if (vSender && newV) await vSender.replaceTrack(newV);
+          const newA = stream.getAudioTracks()[0];
+          const aSender = currentCall.peerConnection.getSenders().find((s) => s.track && s.track.kind === "audio");
+          if (aSender && newA) await aSender.replaceTrack(newA);
         } else {
           connectPeer();
         }
+      });
+
+      btnMic.addEventListener("click", () => {
+        const aTrack = stream?.getAudioTracks?.()[0];
+        if (!aTrack) return;
+        micEnabled = !micEnabled;
+        aTrack.enabled = micEnabled;
+        btnMic.textContent = micEnabled ? "Mic ON" : "Mic OFF";
+        btnMic.classList.toggle("active", micEnabled);
+        try {
+          if (dataConn && dataConn.open) {
+            dataConn.send({ type: "status", text: micEnabled ? "Phone Video + Mic streaming!" : "Phone Video streaming (Mic muted)" });
+          }
+        } catch (_) {}
       });
 
       btnQuality.addEventListener("click", async () => {

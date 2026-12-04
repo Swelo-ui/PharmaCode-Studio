@@ -111,6 +111,7 @@
   let peer = null;
   let activePhoneCall = null;
   let activePhoneConn = null;
+  let phoneAudioStream = null;
   let currentRoomId = "";
   let onStatusCallback = null;
 
@@ -515,10 +516,17 @@
     return devs.filter((d) => d.kind === "videoinput");
   }
 
+  async function listAudioInputDevices() {
+    if (!navigator.mediaDevices?.enumerateDevices) return [];
+    const devs = await navigator.mediaDevices.enumerateDevices();
+    return devs.filter((d) => d.kind === "audioinput");
+  }
+
   function disconnectPhonePeer(keepStream = false) {
     if (activePhoneCall) { try { activePhoneCall.close(); } catch (_) {} activePhoneCall = null; }
     if (activePhoneConn) { try { activePhoneConn.close(); } catch (_) {} activePhoneConn = null; }
     if (peer) { try { peer.destroy(); } catch (_) {} peer = null; }
+    phoneAudioStream = null;
     currentRoomId = "";
     if (!keepStream && activeSourceType === "phone") {
       stopCamera();
@@ -574,8 +582,10 @@
       onState?.("connecting", "Connecting phone camera stream...");
       call.answer();
       call.on("stream", async (remoteStream) => {
+        const aTracks = remoteStream.getAudioTracks ? remoteStream.getAudioTracks() : [];
+        phoneAudioStream = aTracks.length ? new MediaStream(aTracks) : null;
         await setStream(remoteStream, "phone");
-        onState?.("connected", "Phone camera connected in HD!");
+        onState?.("connected", aTracks.length ? "Phone HD Video + Mic connected!" : "Phone HD Video connected!");
         onStream?.(remoteStream);
       });
       call.on("close", () => {
@@ -667,6 +677,13 @@
     startLocalCamera,
     stopCamera,
     listVideoDevices,
+    listAudioInputDevices,
+    hasPhoneAudio: () => Boolean(phoneAudioStream && phoneAudioStream.getAudioTracks().some((t) => t.readyState === "live")),
+    getPhoneAudioStream: () => {
+      if (!phoneAudioStream) return null;
+      const tracks = phoneAudioStream.getAudioTracks().filter((t) => t.readyState === "live");
+      return tracks.length ? new MediaStream(tracks.map((t) => t.clone())) : null;
+    },
     startPhoneHostSession,
     disconnectPhonePeer,
     renderQrToContainer,

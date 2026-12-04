@@ -408,7 +408,7 @@
     .btn-ghost { background: #E2E8F0; color: var(--navy); border: none; padding: 6px 11px; border-radius: 9px; font-weight: 700; font-size: 12px; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
     .btn-red { background: #FEE2E2; color: #B91C1C; border: 1px solid #FCA5A5; padding: 6px 10px; border-radius: 9px; font-weight: 700; font-size: 12px; cursor: pointer; white-space: nowrap; }
 
-    #recPlayer { width: 100%; border-radius: 12px; background: #0F1A47; display: none; max-height: 240px; }
+    #recPlayer { width: auto; max-width: 100%; height: auto; border-radius: 12px; background: #0F1A47; display: none; max-height: 280px; margin: 0 auto; }
 
     .pdf-lib-list { display: flex; flex-direction: column; gap: 8px; }
     .pdf-lib-item {
@@ -877,6 +877,20 @@
           </div>
         </div>
         <div class="setting-row">
+          <label><b>Microphone Source</b><small>Pick External USB / Collar Mic, Laptop Mic, or Connected Phone</small></label>
+          <div style="display:flex;gap:6px;align-items:center;flex:1;max-width:340px;justify-content:flex-end;">
+            <select id="cfgMicDevice" style="flex:1;min-width:160px;">
+              <option value="auto">Auto (Phone if enabled, else Default)</option>
+              <option value="phone">Connected Phone Microphone</option>
+            </select>
+            <button class="btn-ghost" id="btnRefreshMics" title="Refresh Microphones">&#x21bb;</button>
+          </div>
+        </div>
+        <div class="setting-row">
+          <label><b>Use Sound from Phone Camera</b><small>When Phone Camera connects, use phone mic audio too</small></label>
+          <button class="btn-primary" id="cfgPhoneAudio">ON</button>
+        </div>
+        <div class="setting-row">
           <label><b>Active Noise Cancellation (RNNoise AI)</b><small>Kills fan, AC, static hiss live + in MP4</small></label>
           <button class="btn-primary" id="cfgNoiseCancel">ON</button>
         </div>
@@ -1081,6 +1095,10 @@
       <div class="qr-box" id="phoneQrBox"></div>
       <div id="phoneQrStatus" style="font-size:12px;font-weight:700;color:#4C6EF5;padding:4px 10px;background:#EEF2FF;border-radius:999px;">
         Initializing wireless room...
+      </div>
+      <div class="setting-row" style="width:100%;text-align:left;">
+        <label><b>Use Phone Sound (Mic)</b><small>Capture voice from smartphone too when connected</small></label>
+        <button class="btn-primary" id="btnQrPhoneAudio">ON</button>
       </div>
       <div style="display:flex;gap:6px;width:100%;align-items:center;">
         <input type="text" id="phoneQrUrlInput" readonly style="flex:1;padding:7px 10px;border-radius:8px;border:1.5px solid #CBD5E1;font-size:11.5px;background:#F8FAFF;color:var(--navy);" />
