@@ -210,6 +210,7 @@
       display: block;
       position: relative; box-shadow: inset 0 2px 12px rgba(26, 43, 107, 0.08);
       overscroll-behavior: contain;
+      will-change: scroll-position;
     }
     .pdf-pane.drag-over { outline: 4px dashed #4C6EF5; background: #E0E7FF; }
 
@@ -217,7 +218,8 @@
       position: relative; background: #FFFFFF; border-radius: 8px;
       box-shadow: 0 12px 32px rgba(26, 43, 107, 0.16);
       margin: 0 auto 22px auto;
-      contain: layout style;
+      contain: layout paint style;
+      transform: translateZ(0);
     }
     .page-card:last-child { margin-bottom: 4px; }
     .page-card canvas.pdf-render { display: block; border-radius: 8px; }
@@ -782,7 +784,8 @@
   <div id="cursorIndicator"></div>
 
   <!-- OPTIONAL WEBCAM BUBBLE (AI SEGMENTED + PRO FILTERS) -->
-  <video id="webcamSourceVideo" autoplay muted playsinline style="display:none;"></video>
+  <!-- Keep 2x2 off-screen opacity:0.001 instead of display:none so Chrome never throttles WebRTC phone video frames -->
+  <video id="webcamSourceVideo" autoplay muted playsinline style="position:fixed;width:2px;height:2px;left:-10px;top:-10px;opacity:0.001;pointer-events:none;z-index:-1;"></video>
   <div id="webcamPip" title="Drag Teacher Bubble anywhere">
     <canvas id="webcamCanvas" width="480" height="480"></canvas>
   </div>
@@ -1113,8 +1116,8 @@
   <script src="vendor/pdf.min.js"></script>
   <script src="vendor/peerjs.min.js"></script>
   <script src="vendor/qrcode.min.js"></script>
-  <script src="smart_ink.js?v=20261204d"></script>
-  <script src="webcam_studio.js?v=20261204d"></script>
-  <script src="app.js?v=20261204d"></script>
+  <script src="smart_ink.js?v=20261204e"></script>
+  <script src="webcam_studio.js?v=20261204e"></script>
+  <script src="app.js?v=20261204e"></script>
 </body>
 </html>

@@ -1,5 +1,5 @@
 /* PharmaCode Studio Service Worker — App Shell + Offline Support */
-const CACHE_NAME = "pharmacode-studio-pwa-v6";
+const CACHE_NAME = "pharmacode-studio-pwa-v7";
 const APP_SHELL = [
   "/",
   "/index.html",
@@ -52,7 +52,7 @@ self.addEventListener("fetch", (event) => {
 
   // Network-first with cache bypass so updates reflect immediately in installed PWAs
   event.respondWith(
-    fetch(new Request(req, { cache: "no-store" }))
+    fetch(req, { cache: "no-store" })
       .then((res) => {
         if (res && res.status === 200 && res.type === "basic") {
           const clone = res.clone();

@@ -95,6 +95,12 @@
   maskCanvas.width = W; maskCanvas.height = H;
   const maskCtx = maskCanvas.getContext("2d");
 
+  // 256x256 input buffer matching MediaPipe SelfieSegmentation native resolution (3.5x faster)
+  const SEG_SZ = 256;
+  const segInputCanvas = document.createElement("canvas");
+  segInputCanvas.width = SEG_SZ; segInputCanvas.height = SEG_SZ;
+  const segInputCtx = segInputCanvas.getContext("2d");
+
   // MediaPipe SelfieSegmentation state
   let segModel = null;
   let segLoading = false;
@@ -102,6 +108,8 @@
   let segBusy = false;
   let lastSegMask = null;
   let lastSegTime = 0;
+  let lastSegStart = 0;
+  let lastSegDuration = 28;
   let customBgImg = null;
   let cachedSceneId = "";
   const sceneCacheCanvas = document.createElement("canvas");
@@ -158,6 +166,7 @@
       // modelSelection: 0 is the 256x256 square portrait model matching our 480x480 1:1 cropCanvas
       segModel.setOptions({ modelSelection: 0, selfieMode: false });
       segModel.onResults((results) => {
+        if (lastSegStart) lastSegDuration = Math.min(120, Math.max(12, performance.now() - lastSegStart));
         if (results && results.segmentationMask) {
           maskCtx.save();
           maskCtx.clearRect(0, 0, W, H);
@@ -356,7 +365,11 @@
   function renderFrame(now) {
     if (!running) return;
     rafId = requestAnimationFrame(renderFrame);
-    if (!sourceVideo || sourceVideo.readyState < 2 || !outputCanvas) return;
+    if (!sourceVideo || !outputCanvas) return;
+    if (sourceVideo.paused && activeStream) {
+      sourceVideo.play().catch(() => {});
+    }
+    if (sourceVideo.readyState < 2) return;
 
     const outCtx = outputCanvas.getContext("2d");
 
@@ -364,14 +377,18 @@
     cropCtx.clearRect(0, 0, W, H);
     drawCoverImage(cropCtx, sourceVideo, W, H, cfg.mirror);
 
-    // 1. Trigger MediaPipe segmentation periodically (~25fps) on the 1:1 cropCanvas
+    // 1. Trigger MediaPipe segmentation with adaptive pacing on 256x256 buffer (prevents main-thread lag)
     if (needsSegmentation()) {
       if (!segReady && !segLoading) ensureSegmentationReady();
-      if (segReady && segModel && !segBusy && (now - lastSegTime) >= 36) {
+      const segInterval = Math.max(48, Math.min(110, lastSegDuration * 1.4));
+      if (segReady && segModel && !segBusy && (now - lastSegTime) >= segInterval) {
         segBusy = true;
         lastSegTime = now;
+        lastSegStart = performance.now();
         try {
-          segModel.send({ image: cropCanvas }).catch(() => { segBusy = false; });
+          segInputCtx.clearRect(0, 0, SEG_SZ, SEG_SZ);
+          segInputCtx.drawImage(cropCanvas, 0, 0, SEG_SZ, SEG_SZ);
+          segModel.send({ image: segInputCanvas }).catch(() => { segBusy = false; });
         } catch (_) {
           segBusy = false;
         }
@@ -572,11 +589,19 @@
       onState?.("waiting", `Waiting for phone to scan QR (${id})...`);
     });
 
+    peer.on("disconnected", () => {
+      if (peer && !peer.destroyed) {
+        setTimeout(() => { try { peer?.reconnect(); } catch (_) {} }, 1000);
+      }
+    });
+
     peer.on("connection", (conn) => {
       activePhoneConn = conn;
       conn.on("data", (msg) => {
         if (msg && msg.type === "status") {
           onState?.("connected", msg.text || "Phone camera streaming");
+        } else if (msg && msg.type === "ping") {
+          try { conn.send({ type: "pong" }); } catch (_) {}
         }
       });
     });
@@ -585,6 +610,16 @@
       activePhoneCall = call;
       onState?.("connecting", "Connecting phone camera stream...");
       call.answer();
+      if (call.peerConnection) {
+        call.peerConnection.addEventListener("iceconnectionstatechange", () => {
+          const st = call.peerConnection?.iceConnectionState;
+          if (st === "disconnected") {
+            onState?.("connecting", "Phone signal weak — reconnecting...");
+          } else if (st === "connected" || st === "completed") {
+            onState?.("connected", "Phone camera streaming smoothly!");
+          }
+        });
+      }
       call.on("stream", async (remoteStream) => {
         const aTracks = remoteStream.getAudioTracks ? remoteStream.getAudioTracks() : [];
         phoneAudioStream = aTracks.length ? new MediaStream(aTracks) : null;

@@ -1116,7 +1116,62 @@
     if (state.currentPage > 1) ensurePageRendered(state.currentPage - 1, state.renderEpoch);
   }
 
+  const renderQueue = [];
+  const activeRenderPromises = new Map();
+  let activeRenderCount = 0;
+  const MAX_CONCURRENT_RENDERS = 2;
+
+  function enqueuePageRender(p, epoch) {
+    if (!state.pdfDoc || p < 1 || p > state.numPages || epoch !== state.renderEpoch) return Promise.resolve();
+    if (state.renderedPages.has(p)) return Promise.resolve();
+    const activeKey = `${p}_${epoch}`;
+    if (activeRenderPromises.has(activeKey)) return activeRenderPromises.get(activeKey);
+
+    const idx = renderQueue.findIndex((item) => item.p === p && item.epoch === epoch);
+    if (idx !== -1) return renderQueue[idx].promise;
+
+    let resolveFn;
+    const promise = new Promise((res) => { resolveFn = res; });
+    renderQueue.push({ p, epoch, resolveFn, promise });
+    pumpRenderQueue();
+    return promise;
+  }
+
+  function pumpRenderQueue() {
+    while (activeRenderCount < MAX_CONCURRENT_RENDERS && renderQueue.length > 0) {
+      // Drop stale epochs
+      while (renderQueue.length && renderQueue[0].epoch !== state.renderEpoch) {
+        const stale = renderQueue.shift();
+        stale.resolveFn();
+      }
+      if (!renderQueue.length) break;
+      // Pick page closest to currentPage for instant scroll responsiveness
+      let bestIdx = 0;
+      let bestDist = Math.abs(renderQueue[0].p - state.currentPage);
+      for (let i = 1; i < renderQueue.length; i++) {
+        if (renderQueue[i].epoch !== state.renderEpoch) continue;
+        const d = Math.abs(renderQueue[i].p - state.currentPage);
+        if (d < bestDist) { bestDist = d; bestIdx = i; }
+      }
+      const job = renderQueue.splice(bestIdx, 1)[0];
+      if (!job || job.epoch !== state.renderEpoch) { job?.resolveFn(); continue; }
+      const activeKey = `${job.p}_${job.epoch}`;
+      activeRenderCount++;
+      activeRenderPromises.set(activeKey, job.promise);
+      executePageRender(job.p, job.epoch).finally(() => {
+        activeRenderCount--;
+        activeRenderPromises.delete(activeKey);
+        job.resolveFn();
+        pumpRenderQueue();
+      });
+    }
+  }
+
   async function ensurePageRendered(p, epoch) {
+    return enqueuePageRender(p, epoch);
+  }
+
+  async function executePageRender(p, epoch) {
     if (!state.pdfDoc || p < 1 || p > state.numPages || epoch !== state.renderEpoch) return;
     if (state.renderedPages.has(p)) return;
 
@@ -1191,9 +1246,9 @@
   }
 
   function recycleFarPages() {
-    if (state.numPages <= 18) return;
+    if (state.numPages <= 28) return;
     for (const p of Array.from(state.renderedPages)) {
-      if (Math.abs(p - state.currentPage) > 9) {
+      if (Math.abs(p - state.currentPage) > 15) {
         const card = pdfPane.querySelector(`.page-card[data-page="${p}"]`);
         if (card) {
           const rc = card.querySelector("canvas.pdf-render");
@@ -1232,16 +1287,19 @@
       const rc = card.querySelector("canvas.pdf-render");
       rc.style.width = `${w}px`;
       rc.style.height = `${h}px`;
-      const hl = card.querySelector("canvas.hl-layer");
-      const ic = card.querySelector("canvas.ink-layer");
-      const lc = card.querySelector("canvas.live-layer");
-      if (ic && lc) {
-        const inkDpr = getInkDpr();
-        const iw = Math.floor(w * inkDpr), ih = Math.floor(h * inkDpr);
-        if (hl) { hl.width = iw; hl.height = ih; }
-        ic.width = iw; ic.height = ih;
-        lc.width = iw; lc.height = ih;
-        if (Math.abs(p - state.currentPage) <= 2) redrawLayerPair(hl, ic, "p" + p);
+      // Only resize GPU ink/highlight canvases for pages near viewport; far pages resize lazily on scroll
+      if (Math.abs(p - state.currentPage) <= 6) {
+        const hl = card.querySelector("canvas.hl-layer");
+        const ic = card.querySelector("canvas.ink-layer");
+        const lc = card.querySelector("canvas.live-layer");
+        if (ic && lc) {
+          const inkDpr = getInkDpr();
+          const iw = Math.floor(w * inkDpr), ih = Math.floor(h * inkDpr);
+          if (hl) { hl.width = iw; hl.height = ih; }
+          ic.width = iw; ic.height = ih;
+          lc.width = iw; lc.height = ih;
+          if (Math.abs(p - state.currentPage) <= 2) redrawLayerPair(hl, ic, "p" + p);
+        }
       }
     }
 
@@ -1293,6 +1351,8 @@
             thumbsList.querySelectorAll(".thumb-item").forEach((t) => {
               t.classList.toggle("active", Number(t.dataset.page) === p);
             });
+            ensurePageRendered(p, state.renderEpoch);
+            if (p < state.numPages) ensurePageRendered(p + 1, state.renderEpoch);
           }
           break;
         }
@@ -1932,6 +1992,7 @@
           recPlayer.style.display = "block";
           recPlayer.load();
           recPlayer.play().catch(() => {});
+          recPlayer.scrollIntoView({ behavior: "smooth", block: "nearest" });
         });
         const mp4Btn = row.querySelector(".rec-mp4");
         if (mp4Btn) {
@@ -2473,6 +2534,11 @@
     webcamPip.style.bottom = "auto";
   });
   webcamPip.addEventListener("pointerup", () => { dragCam = false; });
+  webcamPip.addEventListener("dblclick", () => {
+    settingsModal.classList.add("open");
+    openSettingsTab("tabCameraStudio");
+    populateCameraDevices();
+  });
 
   const studioLogoImg = new Image();
   studioLogoImg.src = "logo.png?v=6";
@@ -2547,8 +2613,8 @@
       const sketchRect = sketchOpen ? sketchPaneEl.getBoundingClientRect() : null;
 
       // Slim branded PharmaCode Studio header bar (balances brightness, zero Chrome bar)
-      const hdrH = Math.round(targetH * 0.048);
-      const pad = Math.round(targetH * 0.012);
+      const hdrH = Math.round(targetH * 0.046);
+      const pad = Math.round(targetH * 0.008);
       const contentTop = hdrH + pad;
       const contentW = targetW - pad * 2;
       const contentH = targetH - contentTop - pad;
@@ -2568,6 +2634,8 @@
       const mapY = (clientY) => offY + (clientY - stageTop) * scale;
 
       ctx.save();
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = "high";
       // Balanced cool slate desk backdrop (prevents blinding all-white glare)
       ctx.fillStyle = "#D4DFF0";
       ctx.fillRect(0, 0, targetW, targetH);
@@ -2620,7 +2688,8 @@
       const cards = pdfPane.querySelectorAll(".page-card");
       for (const card of cards) {
         const cr = card.getBoundingClientRect();
-        if (cr.bottom < pdfRect.top || cr.top > pdfRect.bottom) continue;
+        if (cr.bottom < pdfRect.top) continue;
+        if (cr.top > pdfRect.bottom) break;
         const cx = mapX(cr.left);
         const cy = mapY(cr.top);
         const cw = cr.width * scale;
@@ -2891,19 +2960,21 @@
   function pickOptimalRecorderMime(hasAudio) {
     const candidates = hasAudio
       ? [
-          "video/mp4;codecs=avc1.42E01E,mp4a.40.2",
+          "video/mp4;codecs=avc1.640028,mp4a.40.2",
           "video/mp4;codecs=avc1.4D401F,mp4a.40.2",
+          "video/mp4;codecs=avc1.42E01E,mp4a.40.2",
+          "video/webm;codecs=vp9,opus",
           "video/webm;codecs=h264,opus",
           "video/webm;codecs=vp8,opus",
-          "video/webm;codecs=vp9,opus",
           "video/webm",
         ]
       : [
-          "video/mp4;codecs=avc1.42E01E",
+          "video/mp4;codecs=avc1.640028",
           "video/mp4;codecs=avc1.4D401F",
+          "video/mp4;codecs=avc1.42E01E",
+          "video/webm;codecs=vp9",
           "video/webm;codecs=h264",
           "video/webm;codecs=vp8",
-          "video/webm;codecs=vp9",
           "video/webm",
         ];
     for (const m of candidates) {
@@ -2997,7 +3068,7 @@
       const hasAudio = combined.getAudioTracks().length > 0;
       const mime = pickOptimalRecorderMime(hasAudio);
       const isMp4Native = mime.startsWith("video/mp4");
-      const bps = state.recRes === "720p" ? 4500000 : (state.recFps >= 60 ? 10000000 : 6500000);
+      const bps = state.recRes === "720p" ? 6500000 : (state.recFps >= 60 ? 14000000 : 10000000);
       const recOpts = mime
         ? (hasAudio ? { mimeType: mime, videoBitsPerSecond: bps, audioBitsPerSecond: 128000 } : { mimeType: mime, videoBitsPerSecond: bps })
         : { videoBitsPerSecond: bps };
