@@ -75,6 +75,10 @@
   // Offscreen processing buffers
   const W = 480;
   const H = 480;
+  const cropCanvas = document.createElement("canvas");
+  cropCanvas.width = W; cropCanvas.height = H;
+  const cropCtx = cropCanvas.getContext("2d");
+
   const fgCanvas = document.createElement("canvas");
   fgCanvas.width = W; fgCanvas.height = H;
   const fgCtx = fgCanvas.getContext("2d");
@@ -150,13 +154,15 @@
       segModel = new global.SelfieSegmentation({
         locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/selfie_segmentation/${file}`,
       });
-      segModel.setOptions({ modelSelection: 1, selfieMode: false });
+      // modelSelection: 0 is the 256x256 square portrait model matching our 480x480 1:1 cropCanvas
+      segModel.setOptions({ modelSelection: 0, selfieMode: false });
       segModel.onResults((results) => {
         if (results && results.segmentationMask) {
           maskCtx.save();
           maskCtx.clearRect(0, 0, W, H);
-          maskCtx.filter = "blur(2.5px)";
-          maskCtx.drawImage(results.segmentationMask, 0, 0, W, H);
+          // Slight expansion + 3px feather keeps ears, glasses, hair & shoulders crisp without clipping
+          maskCtx.filter = "blur(3px)";
+          maskCtx.drawImage(results.segmentationMask, -2, -2, W + 4, H + 4);
           maskCtx.restore();
           lastSegMask = maskCanvas;
         }
@@ -321,11 +327,11 @@
     return `brightness(${br}%) contrast(${ct}%) saturate(${sat}%)${sepia ? ` sepia(${sepia.toFixed(3)})` : ""}${hue ? ` hue-rotate(${hue.toFixed(1)}deg)` : ""}`;
   }
 
-  function drawProForeground(ctx, video) {
+  function drawProForeground(ctx, srcCanvas) {
     ctx.save();
     ctx.clearRect(0, 0, W, H);
     ctx.filter = buildFilterString();
-    drawCoverImage(ctx, video, W, H, cfg.mirror);
+    ctx.drawImage(srcCanvas, 0, 0, W, H);
     ctx.filter = "none";
 
     // Soft-skin studio glow pass (subtle smoothed soft-light blend)
@@ -353,25 +359,28 @@
 
     const outCtx = outputCanvas.getContext("2d");
 
-    // 1. Trigger MediaPipe segmentation periodically (~24fps) when bgMode != "none"
+    // 0. Center-crop & mirror into exact 480x480 1:1 square so AI mask & foreground align 1:1
+    cropCtx.clearRect(0, 0, W, H);
+    drawCoverImage(cropCtx, sourceVideo, W, H, cfg.mirror);
+
+    // 1. Trigger MediaPipe segmentation periodically (~25fps) on the 1:1 cropCanvas
     if (needsSegmentation()) {
       if (!segReady && !segLoading) ensureSegmentationReady();
-      if (segReady && segModel && !segBusy && (now - lastSegTime) >= 38) {
+      if (segReady && segModel && !segBusy && (now - lastSegTime) >= 36) {
         segBusy = true;
         lastSegTime = now;
         try {
-          // Feed mirrored or unmirrored directly via fgCanvas? Feed raw video, then match mirror!
-          segModel.send({ image: sourceVideo }).catch(() => { segBusy = false; });
+          segModel.send({ image: cropCanvas }).catch(() => { segBusy = false; });
         } catch (_) {
           segBusy = false;
         }
       }
     }
 
-    // 2. Render graded foreground
-    drawProForeground(fgCtx, sourceVideo);
+    // 2. Render graded foreground from the aligned 1:1 cropCanvas
+    drawProForeground(fgCtx, cropCanvas);
 
-    // 3. Composite background + person
+    // 3. Composite background + person (pixel-aligned 1:1)
     outCtx.save();
     outCtx.clearRect(0, 0, W, H);
 
@@ -383,8 +392,8 @@
         const px = cfg.bgMode === "blur-strong" ? 16 : 6.5;
         bgCtx.save();
         bgCtx.clearRect(0, 0, W, H);
-        bgCtx.filter = `blur(${px}px) brightness(96%)`;
-        drawCoverImage(bgCtx, sourceVideo, W, H, cfg.mirror);
+        bgCtx.filter = `blur(${px}px) brightness(95%)`;
+        bgCtx.drawImage(cropCanvas, 0, 0, W, H);
         bgCtx.restore();
         outCtx.drawImage(bgCanvas, 0, 0);
       } else {
@@ -392,15 +401,10 @@
         outCtx.drawImage(sceneCacheCanvas, 0, 0);
       }
 
-      // Mask foreground with smoothed silhouette (flipped horizontally if mirror is ON)
+      // Mask foreground with exact aligned silhouette
       bgCtx.save();
       bgCtx.clearRect(0, 0, W, H);
-      if (cfg.mirror) {
-        bgCtx.translate(W, 0);
-        bgCtx.scale(-1, 1);
-      }
       bgCtx.drawImage(lastSegMask, 0, 0, W, H);
-      bgCtx.setTransform(1, 0, 0, 1, 0, 0);
       bgCtx.globalCompositeOperation = "source-in";
       bgCtx.drawImage(fgCanvas, 0, 0);
       bgCtx.restore();
